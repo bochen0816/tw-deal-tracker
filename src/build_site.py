@@ -300,8 +300,13 @@ a{color:inherit;text-decoration:none}
 .price s{color:var(--muted);font-weight:400;font-size:13px;margin-left:6px}
 .meta{font-size:12px;color:var(--muted);margin-top:2px}
 .meta.urgent{color:var(--sale)}
-.more{display:block;margin:44px auto 0;font:14px var(--font);color:var(--ink);background:none;border:1px solid var(--line);border-radius:980px;padding:10px 24px;cursor:pointer}
-.more:hover{border-color:var(--ink)}
+.pager{display:flex;justify-content:center;align-items:center;gap:4px;margin:48px 0 0;flex-wrap:wrap}
+.pager button{font:15px var(--font);color:var(--ink);background:none;border:0;min-width:40px;height:40px;padding:0 10px;border-radius:980px;cursor:pointer}
+.pager button:hover:not([disabled]):not([aria-current]){background:var(--tile)}
+.pager button[aria-current=page]{background:var(--ink);color:#fff}
+.pager button[disabled]{color:#c7c7cc;cursor:default}
+.pager .gap{color:var(--muted);min-width:24px;text-align:center}
+.pager .step{color:var(--link)}
 .empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:48px 16px;background:var(--tile);border-radius:14px}
 .empty p{margin:0 0 10px}
 
@@ -355,6 +360,7 @@ table.changes td:last-child{text-align:right}
 .related h2{font-size:24px;font-weight:600;margin:0 0 20px;letter-spacing:-.02em}
 
 @media (max-width:820px){
+.pager button{min-width:36px;padding:0 6px}
 .hero{padding:44px 0 24px}
 .three{grid-template-columns:1fr}
 .prod,.verdict{grid-template-columns:1fr;gap:24px}
@@ -395,7 +401,7 @@ INDEX_JS = r"""
 const DEALS = JSON.parse(document.getElementById('deal-data').textContent);
 const CATS = JSON.parse(document.getElementById('cat-data').textContent);
 const IMG = 'https://www.costco.com.tw/medias/sys_master/images/';
-const NOW = Date.now(), DAY = 864e5, STEP = 48;
+const NOW = Date.now(), DAY = 864e5, PER = 48;
 const $ = s => document.querySelector(s);
 const fmt = v => v == null ? '' : '$' + Math.round(v).toLocaleString('en-US');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -419,7 +425,7 @@ const SORTS = {
   price: d => d.p,
 };
 let ALL = null, loading = false;
-const st = {scope: DEFAULT, cat: '', q: '', sort: 'pct', shown: STEP};
+const st = {scope: DEFAULT, cat: '', q: '', sort: 'pct', page: 1};
 
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -427,6 +433,8 @@ function readHash() {
   if (h.get('cat') && CATS[h.get('cat')]) st.cat = h.get('cat');
   if (h.get('q')) st.q = h.get('q');
   if (SORTS[h.get('sort')]) st.sort = h.get('sort');
+  const pg = parseInt(h.get('page'), 10);
+  if (pg > 1) st.page = pg;
 }
 function writeHash() {
   const h = new URLSearchParams();
@@ -434,6 +442,7 @@ function writeHash() {
   if (st.cat) h.set('cat', st.cat);
   if (st.q) h.set('q', st.q);
   if (st.sort !== 'pct') h.set('sort', st.sort);
+  if (st.page > 1) h.set('page', st.page);
   const s = h.toString();
   history.replaceState(null, '', s ? '#' + s : location.pathname);
 }
@@ -481,7 +490,7 @@ function render() {
   $('#sort').value = st.sort;
   if ($('#q').value !== st.q) $('#q').value = st.q;
   const src = source();
-  if (!src) { $('#grid').innerHTML = '<div class="empty">正在載入所有商品…</div>'; $('#more').hidden = true; return; }
+  if (!src) { $('#grid').innerHTML = '<div class="empty">正在載入所有商品…</div>'; $('#pager').innerHTML = ''; return; }
   const scoped = src.filter(d => SCOPES[st.scope].test(d) && matchQ(d));
   const counts = {};
   scoped.forEach(d => counts[d.k] = (counts[d.k] || 0) + 1);
@@ -490,8 +499,10 @@ function render() {
     .concat(keys.map(k => `<button data-cat="${k}" aria-pressed="${st.cat === k}">${esc(CATS[k])}<small>${counts[k]}</small></button>`)).join('');
   const list = scoped.filter(d => !st.cat || d.k === st.cat).sort((a, b) => SORTS[st.sort](a) - SORTS[st.sort](b));
   const scopeName = CH[SCOPES[st.scope].ch] + SCOPES[st.scope].label;
+  const pages = Math.max(1, Math.ceil(list.length / PER));
+  if (st.page > pages) st.page = pages;
   const filtered = st.scope !== DEFAULT || st.cat || st.q;
-  $('#status').innerHTML = `<span>共 ${list.length.toLocaleString('en-US')} 件</span>` +
+  $('#status').innerHTML = `<span>共 ${list.length.toLocaleString('en-US')} 件${pages > 1 ? `，第 ${st.page} / ${pages} 頁` : ''}</span>` +
     (filtered ? '<button id="reset">清除篩選</button>' : '');
   if (!list.length) {
     let offer;
@@ -504,27 +515,47 @@ function render() {
     else offer = '<p>沒有符合條件的商品，試試其他關鍵字或分類。</p>';
     $('#grid').innerHTML = `<div class="empty">${offer}</div>`;
   } else {
-    $('#grid').innerHTML = list.slice(0, st.shown).map(card).join('');
+    $('#grid').innerHTML = list.slice((st.page - 1) * PER, st.page * PER).map(card).join('');
   }
-  const rest = list.length - st.shown;
-  $('#more').hidden = rest <= 0;
-  if (rest > 0) $('#more').textContent = `載入更多（還有 ${rest.toLocaleString('en-US')} 件）`;
+  $('#pager').innerHTML = pagerHTML(st.page, pages);
+}
+function pageNums(cur, total) {
+  // 顯示第一頁、最後一頁、目前頁前後各一頁，其餘用「…」
+  const keep = new Set([1, total, cur - 1, cur, cur + 1]);
+  if (cur <= 3) [2, 3, 4].forEach(n => keep.add(n));
+  if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach(n => keep.add(n));
+  const nums = [...keep].filter(n => n >= 1 && n <= total).sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((n, i) => { if (i && n - nums[i - 1] > 1) out.push('…'); out.push(n); });
+  return out;
+}
+function pagerHTML(cur, total) {
+  if (total <= 1) return '';
+  const btn = (n, label, cls = '') => `<button class="${cls}" data-page="${n}"${n === cur && !cls ? ' aria-current="page"' : ''}${cls && (n < 1 || n > total) ? ' disabled' : ''}>${label}</button>`;
+  return btn(cur - 1, '‹ 上一頁', 'step') +
+    pageNums(cur, total).map(n => n === '…' ? '<span class="gap">…</span>' : btn(n, n)).join('') +
+    btn(cur + 1, '下一頁 ›', 'step');
 }
 function goChannel(ch) {
   st.scope = ch === 's' ? (DEALS.some(SCOPES.store.test) ? 'store' : 'storenext') : 'promo';
-  st.cat = ''; st.shown = STEP; render();
+  st.cat = ''; st.page = 1; render();
 }
 let timer;
-$('#q').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.shown = STEP; render(); }, 150); });
-$('#sort').addEventListener('change', e => { st.sort = e.target.value; st.shown = STEP; render(); });
+$('#q').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; render(); }, 150); });
+$('#sort').addEventListener('change', e => { st.sort = e.target.value; st.page = 1; render(); });
 $('.seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) goChannel(b.dataset.ch); });
-$('#scopes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.scope = b.dataset.scope; st.cat = ''; st.shown = STEP; if (st.scope === 'soon' || st.scope === 'storenext') st.sort = 'end'; render(); });
-$('#cats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.cat = b.dataset.cat; st.shown = STEP; render(); });
-$('#more').addEventListener('click', () => { st.shown += STEP; render(); });
+$('#scopes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.scope = b.dataset.scope; st.cat = ''; st.page = 1; if (st.scope === 'soon' || st.scope === 'storenext') st.sort = 'end'; render(); });
+$('#cats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.cat = b.dataset.cat; st.page = 1; render(); });
+$('#pager').addEventListener('click', e => {
+  const b = e.target.closest('button[data-page]');
+  if (!b || b.disabled) return;
+  st.page = +b.dataset.page; render();
+  document.getElementById('status').scrollIntoView({block: 'start'});
+});
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.id === 'reset') { Object.assign(st, {scope: DEFAULT, cat: '', q: '', sort: 'pct', shown: STEP}); render(); }
-  if (t.dataset && t.dataset.go) { st.scope = t.dataset.go; st.cat = ''; st.shown = STEP; render(); }
+  if (t.id === 'reset') { Object.assign(st, {scope: DEFAULT, cat: '', q: '', sort: 'pct', page: 1}); render(); }
+  if (t.dataset && t.dataset.go) { st.scope = t.dataset.go; st.cat = ''; st.page = 1; render(); }
   if (t.dataset && t.dataset.goch) { goChannel(t.dataset.goch); }
 });
 readHash();
@@ -589,7 +620,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
 </section>
 <div class="status" id="status"></div>
 <div class="grid" id="grid"></div>
-<button class="more" id="more" hidden></button>
+<nav class="pager" id="pager" aria-label="分頁"></nav>
 </div>
 
 <section class="band" id="how"><div class="wrap">

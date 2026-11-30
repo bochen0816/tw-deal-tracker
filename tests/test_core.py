@@ -235,10 +235,13 @@ def test_store_discount_corrected_by_online_same_period():
     assert "PDF 印的折扣是 $850" in box
 
 
-def test_more_button_can_be_hidden():
-    """曾發生：.more 的 display:block 蓋過 hidden，清單不足一頁仍顯示「再顯示 -131 件」。"""
+def test_pagination_replaces_load_more():
+    """改成換頁：不再有「載入更多」；hidden 一定要能隱藏元素（曾因 display:block 蓋過 hidden 出錯）。"""
     assert "[hidden]{display:none!important}" in build_site.CSS
-    assert "if (rest > 0) $('#more').textContent" in build_site.INDEX_JS
+    js = build_site.INDEX_JS
+    assert "#more" not in js and "shown" not in js
+    assert "function pagerHTML" in js and "st.page = 1" in js
+
 
 
 def test_image_key_roundtrip():
