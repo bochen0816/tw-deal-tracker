@@ -109,7 +109,7 @@ def test_build_site_outputs_and_escaping(tmp_path):
     assert len(json.loads((out / "all.json").read_text(encoding="utf-8"))) == 2
     assert "157668.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
     assert (out / ".nojekyll").exists() and (out / "style.css").exists()
-    assert "style.css" in index and "<style>" not in index
+    assert f"style.css?v={build_site.CSS_VER}" in index and "<style>" not in index
 
 
 def test_svg_chart_single_point():

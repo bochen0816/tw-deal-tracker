@@ -414,6 +414,9 @@ table.changes td:last-child{text-align:right}
 @media (prefers-reduced-motion:reduce){.ph img{transition:none}.card:hover .ph img{transform:none}}
 """
 
+# 樣式改了就換版本號，避免瀏覽器沿用舊的快取樣式
+CSS_VER = __import__("hashlib").sha1(CSS.encode("utf-8")).hexdigest()[:8]
+
 SEARCH_ICON = ('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5.2" fill="none" '
                'stroke="currentColor" stroke-width="1.6"/><path d="M11 11l3.5 3.5" stroke="currentColor" '
                'stroke-width="1.6" stroke-linecap="round"/></svg>')
@@ -429,7 +432,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{FONTS}">
-<link rel="stylesheet" href="{root}style.css"></head>
+<link rel="stylesheet" href="{root}style.css?v={CSS_VER}"></head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{esc(SITE_NAME)}</a>
 <nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
