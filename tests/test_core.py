@@ -160,7 +160,10 @@ def test_product_page_related_and_search_data(tmp_path):
     allj = {d["c"]: d for d in json.loads((out / "all.json").read_text(encoding="utf-8"))}
     assert allj["157668"]["a"] == 3200.0 and allj["3"]["a"] is None and "k" in allj["3"]
     index = (out / "index.html").read_text(encoding="utf-8")
-    assert "今日特價明細" in index and "共檢查商品" in index
+    assert "一次看完" in index and 'class="facts"' in index and 'class="seg"' in index
+    assert allj["157668"]["im"] == "x.webp" or allj["157668"]["im"] == ""  # 測試圖片不在官網圖片路徑下
+    page_img = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    assert 'class="ph"' in page_img
 
 
 def test_index_ids_unique(tmp_path):
@@ -231,3 +234,15 @@ def test_store_discount_corrected_by_online_same_period():
     box = build_site.store_box(d)
     assert "PDF 印的折扣是 $850" in box
 
+
+def test_more_button_can_be_hidden():
+    """曾發生：.more 的 display:block 蓋過 hidden，清單不足一頁仍顯示「再顯示 -131 件」。"""
+    assert "[hidden]{display:none!important}" in build_site.CSS
+    assert "if (rest > 0) $('#more').textContent" in build_site.INDEX_JS
+
+
+def test_image_key_roundtrip():
+    url = "https://www.costco.com.tw/medias/sys_master/images/hfb/hc6/379631841509406.webp"
+    assert build_site.img_key(url) == "hfb/hc6/379631841509406.webp"
+    assert build_site.IMG_BASE + build_site.img_key(url) == url
+    assert build_site.img_key(None) == "" and build_site.img_key("https://elsewhere/x.png") == ""
