@@ -237,6 +237,9 @@ function daily() {
   alertIfNeeded_(issues);
 }
 
+var NOTIFY_MAX = 70;     // 一次最多寄幾封通知（免費 Gmail 每天約 100 位收件人）
+var MAIL_RESERVE = 30;   // 保留給確認信與警示信的額度
+
 function sendNotifications_() {
   var c = cfg_();
   var dealsByCode = fetchJson_(c.dealsUrl);
@@ -248,7 +251,8 @@ function sendNotifications_() {
 
   var sentRows = {}, count = 0;
   Object.keys(picked.byEmail).forEach(function (email) {
-    if (MailApp.getRemainingDailyQuota() < 3) return;  // 留額度給確認信與警示信；沒寄的明天補寄
+    // 每天最多寄 NOTIFY_MAX 封通知，並保留 MAIL_RESERVE 封給當天的確認信與警示信；沒寄的明天補寄
+    if (count >= NOTIFY_MAX || MailApp.getRemainingDailyQuota() <= MAIL_RESERVE) return;
     var items = picked.byEmail[email];
     var mail = renderEmail(items, {siteBase: c.siteBase, token: tokens[email], appUrl: c.appUrl, senderName: c.senderName,
       related: pickRelated(dealsByCode, items, 3)});

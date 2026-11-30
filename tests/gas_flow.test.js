@@ -65,7 +65,7 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
   vm.createContext(ctx);
   const dir = path.join(__dirname, '..', 'gas');
   vm.runInContext(fs.readFileSync(path.join(dir, 'Logic.gs'), 'utf8') + fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8'), ctx);
-  return {ctx, sheets, mails, props, tick: ms => { clock += ms; }, setDeals: d => { ctx._deals = d; }, setStatus: s => { ctx._status = s; }};
+  return {ctx, sheets, mails, props, resetQuota: () => { quota = 100; }, tick: ms => { clock += ms; }, setDeals: d => { ctx._deals = d; }, setStatus: s => { ctx._status = s; }};
 }
 
 const D = (o = {}) => ({c: '162416', n: '飛利浦 咖啡機', p: 3139, b: 3999, ch: 's', st: 'now', sd: '2026-11-30', end: '2026-12-20', wk: false, im: 'a.webp', k: 'X', ...o});
@@ -151,4 +151,21 @@ test('寄測試信給我：用真實特價、標示測試', () => {
   assert.strictEqual(env.mails[0].to, 'admin@site.com');
   assert.ok(env.mails[0].subject.startsWith('[測試] '));
   assert.ok(env.mails[0].htmlBody.includes('線上 $3,239，賣場便宜 $100'));
+});
+
+test('額度分配：通知最多 70 封、保留 30 封；沒寄到的隔天補寄', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'seed@x.com', '111');
+  for (let i = 0; i < 80; i++) {
+    env.sheets.subs.rows.push([`u${i}@x.com`, '162416', '', 'active', '', '']);
+    env.sheets.emails.rows.push([`u${i}@x.com`, `t${i}`]);
+  }
+  env.setDeals({'162416': [D()]});
+  env.resetQuota(); env.mails.length = 0;
+  env.ctx.daily();
+  assert.strictEqual(env.mails.filter(m => m.to.startsWith('u')).length, 70);
+  assert.strictEqual(env.ctx.MailApp.getRemainingDailyQuota(), 30);
+  env.resetQuota(); env.mails.length = 0; env.tick(86400e3);
+  env.ctx.daily();
+  assert.strictEqual(env.mails.filter(m => m.to.startsWith('u')).length, 10);
 });
