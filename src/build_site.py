@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 TW = timezone(timedelta(hours=8))
 SITE_NAME = os.environ.get("SITE_NAME", "降價雷達")
+PREVIEW = bool(os.environ.get("PREVIEW"))  # 預覽版：不給搜尋引擎收錄、頁面上方標示
 SITE_BASE = os.environ.get("SITE_BASE", "https://bochen0816.github.io/tw-deal-tracker").rstrip("/")
 RECENT_DAYS = 7
 
@@ -224,6 +225,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--concrete);color:var(--ink);font:16px/1.65 "Noto Sans TC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.preview-bar{background:#7C3AED;color:#fff;text-align:center;font-weight:700;padding:8px 16px;font-size:.92rem}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
 .top{display:flex;align-items:center;justify-content:space-between;padding:16px 0}
 .brand{font-weight:900;font-size:1.25rem;text-decoration:none;display:flex;align-items:center;gap:8px}
@@ -365,12 +367,12 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
-<link rel="canonical" href="{esc(canonical)}">
+<link rel="canonical" href="{esc(canonical)}">{'<meta name="robots" content="noindex,nofollow">' if PREVIEW else ''}
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{FONTS}">
 <link rel="stylesheet" href="{root}style.css"></head>
-<body><div class="wrap">
+<body>{'<div class="preview-bar">預覽版：這裡是測試中的版本，確認沒問題後才會更新到正式網站。</div>' if PREVIEW else ''}<div class="wrap">
 <header class="top"><a class="brand" href="{root}index.html"><i aria-hidden="true"></i>{esc(SITE_NAME)}</a>
 <nav><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></header>
 <main>{body}</main>

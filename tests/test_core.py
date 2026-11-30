@@ -230,3 +230,4 @@ def test_store_discount_corrected_by_online_same_period():
     assert (d2["a"], d2["p"], d2["fx"]) == (850, 3149, None)
     box = build_site.store_box(d)
     assert "PDF 印的折扣是 $850" in box
+

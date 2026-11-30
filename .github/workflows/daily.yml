@@ -34,13 +34,13 @@ jobs:
         continue-on-error: true   # 失敗時保留舊資料，不影響線上價格更新
         run: python src/mvm.py
       - name: 產生網站
-        run: python src/build_site.py
+        run: bash tools/build_all.sh
       - name: 保存資料到專案庫
         run: |
           git config user.name "tw-deal-tracker-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/products.json data/history.csv data/last_run.json data/store_deals.json
-          git diff --cached --quiet || git commit -m "資料更新 $(date -u +%F)"
+          git diff --cached --quiet || git commit -m "資料更新 $(TZ=Asia/Taipei date +%F)"
           git push
       - uses: actions/upload-pages-artifact@v3
         with:

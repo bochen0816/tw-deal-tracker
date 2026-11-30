@@ -4,7 +4,7 @@ name: site
 # 改畫面、改文字時使用。
 on:
   push:
-    branches: [main]
+    branches: [main, preview]
     paths:
       - "src/build_site.py"
       - "src/mvm.py"
@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # 正式版一律用 main；預覽版由 build_all.sh 另外取 preview 分支
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -34,7 +36,7 @@ jobs:
       - name: 自動測試
         run: python -m pytest -q tests
       - name: 產生網站
-        run: python src/build_site.py
+        run: bash tools/build_all.sh
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
