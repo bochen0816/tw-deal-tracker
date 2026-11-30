@@ -249,3 +249,26 @@ def test_image_key_roundtrip():
     assert build_site.img_key(url) == "hfb/hc6/379631841509406.webp"
     assert build_site.IMG_BASE + build_site.img_key(url) == url
     assert build_site.img_key(None) == "" and build_site.img_key("https://elsewhere/x.png") == ""
+
+
+def test_notify_form_and_deals_json(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW,
+                     store_items=[_store_item(start="2026-11-20", end="2026-12-20")])
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    assert 'id="notify"' in page and 'data-code="157668"' in page and "有特價時通知我" in page
+    deals = json.loads((out / "deals.json").read_text(encoding="utf-8"))
+    chans = sorted(d["ch"] for d in deals["157668"])
+    assert chans == ["o", "s"]  # 同一件商品賣場＋線上都有特價
+    online = next(d for d in deals["157668"] if d["ch"] == "o")
+    assert online["end"] == "2026-11-29" and online["b"] == 15699.0 and online["p"] == 12499.0
+    store = next(d for d in deals["157668"] if d["ch"] == "s")
+    assert (store["p"], store["b"], store["end"], store["st"]) == (3489, 4389, "2026-12-20", "now")
+    priv = (out / "privacy.html").read_text(encoding="utf-8")
+    assert "取消全部通知" in priv and "隱私權與通知說明" in (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_notify_email_regex_not_double_escaped():
+    """網頁上的 email 檢查：反斜線若被重複跳脫，正常 email 會全部被擋掉。"""
+    assert r"/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/" in build_site.NOTIFY_JS

@@ -23,6 +23,19 @@ PREVIEW = bool(os.environ.get("PREVIEW"))  # 預覽版：不給搜尋引擎收�
 SITE_BASE = os.environ.get("SITE_BASE", "https://bochen0816.github.io/tw-deal-tracker").rstrip("/")
 RECENT_DAYS = 7
 
+
+def _load_config() -> dict:
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+CONFIG = _load_config()
+SUBSCRIBE_URL = os.environ.get("SUBSCRIBE_URL", CONFIG.get("subscribe_url", ""))
+
 DISCLAIMER = (
     "本站為個人製作的非官方網站，與好市多（Costco）無任何關係。"
     "價格資料每日自動更新一次，可能與官網即時價格有落差，實際價格與活動條件一律以官網為準。"
@@ -128,6 +141,23 @@ def compute_store_deals(items: list[dict], state: dict, today: str) -> list[dict
     deals = list(best.values())
     deals.sort(key=lambda x: -(x["ap"] or 0))
     return deals
+
+
+def deals_for_notify(deals: list[dict]) -> dict[str, list[dict]]:
+    """給 Email 通知用的特價資料：{商品編號: [特價...]}，賣場與線上可能同時存在。"""
+    out: dict[str, list[dict]] = defaultdict(list)
+    for d in deals:
+        if d["ch"] == "o" and not (d.get("a") or d.get("d")):
+            continue
+        if d["ch"] == "o":
+            end_dt = parse_utc(d.get("e"))
+            end = end_dt.astimezone(TW).strftime("%Y-%m-%d") if end_dt else ""
+            was = d.get("b") if d.get("a") else d.get("pp")
+        else:
+            end, was = d.get("ed", ""), d.get("b")
+        out[d["c"]].append({"c": d["c"], "n": d["n"], "p": d["p"], "b": was, "ch": d["ch"],
+                            "st": d.get("st", "now"), "sd": d.get("sd", ""), "end": end, "wk": bool(d.get("wk"))})
+    return dict(out)
 
 
 def load_history(path: str) -> dict[str, list[tuple[str, float]]]:
@@ -356,6 +386,18 @@ footer p{margin:0 0 6px;max-width:60em}
 table.changes{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
 table.changes td{padding:6px 0;border-top:1px solid var(--line)}
 table.changes td:last-child{text-align:right}
+.notify{margin-top:28px;border-top:1px solid var(--line);padding-top:20px}
+.notify h3{font-size:17px;font-weight:600;margin:0 0 4px}
+.notify form{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.notify input{flex:1 1 200px;font:16px var(--font);padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.notify button{font:15px var(--font);background:var(--ink);color:#fff;border:0;border-radius:980px;padding:11px 22px;cursor:pointer}
+.notify button[disabled]{opacity:.5;cursor:default}
+.notify .msg{font-size:14px;margin:10px 0 0;color:var(--ink)}
+.notify .msg.err{color:var(--sale)}
+.legal{max-width:720px;margin:24px auto 0}
+.legal h1{font-size:36px;font-weight:600;letter-spacing:-.02em;margin:24px 0 16px}
+.legal h2{font-size:21px;font-weight:600;margin:28px 0 8px}
+.legal p,.legal li{font-size:16px;color:var(--ink)}
 .related{margin-top:72px}
 .related h2{font-size:24px;font-weight:600;margin:0 0 20px;letter-spacing:-.02em}
 
@@ -392,7 +434,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{esc(SITE_NAME)}</a>
 <nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
-<footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME)} 為暫定名稱。</p></div></footer>
+<footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME)} 為暫定名稱。<a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
 </body></html>"""
 
 
@@ -644,6 +686,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
   <details><summary>賣場特價的資料從哪裡來？</summary><p>來自好市多官網公布的會員護照（會員皮夾）優惠，列出的是官方標示的賣場售價與優惠期間。各賣場的庫存、實際售價以現場為準；標示「平日限定」的商品，週六日不適用。</p></details>
   <details><summary>價格準嗎？</summary><p>每天清晨更新一次，白天官網若調整價格，這裡要到隔天才會反映。實際價格和活動條件以好市多官網為準。</p></details>
   <details><summary>為什麼有些商品找不到？</summary><p>賣場商品只收錄會員護照上的優惠品項；線上商品只收錄不用登入就看得到價格的。賣場平常的價格、需要登入才看得到的價格，這裡都沒有。</p></details>
+  <details><summary>怎麼收到特價通知？</summary><p>在商品頁輸入 email，按「通知我」，第一次會收到確認信。之後這件商品有特價或降價就會寄信給你，同一個特價只通知一次。不用註冊，每封信都能取消。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄價格，之後每天累積。記錄越久，越能看出現在的價格是高還是低。</p></details>
 </section>
 
@@ -708,6 +751,58 @@ def _left_text(end: datetime | None, now: datetime) -> tuple[str, bool]:
     return ("今天結束" if left < 1 else f"剩 {math.ceil(left)} 天"), left <= 2
 
 
+NOTIFY_JS = r"""
+{
+const f = document.getElementById('notify'), msg = document.getElementById('notify-msg');
+const URL_ = f.dataset.url;
+const show = (t, err) => { msg.textContent = t; msg.className = 'msg' + (err ? ' err' : ''); };
+f.addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = f.email.value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) { show('Email 格式好像不對，再確認一下。', true); return; }
+  if (!URL_) { show('通知功能準備中，即將開放。', true); return; }
+  const btn = f.querySelector('button'); btn.disabled = true;
+  try {
+    await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({email, code: f.dataset.code, name: f.dataset.name})});
+    show('已送出。第一次使用的話，請到信箱點「確認訂閱」（沒看到請查垃圾郵件）。之後有特價就會寄信給你。');
+    f.reset();
+  } catch (err) {
+    show('送出失敗，請稍後再試。', true);
+  } finally { btn.disabled = false; }
+});
+}
+"""
+
+
+def notify_form(code: str, name: str) -> str:
+    return (f'<section class="notify"><h3>有特價時通知我</h3>'
+            f'<p class="fine" style="margin:0">這件商品有特價或降價時寄信給你。不用註冊，每封信都能取消。</p>'
+            f'<form id="notify" data-url="{esc(SUBSCRIBE_URL)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
+            f'<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="你的 email" aria-label="Email" required>'
+            f'<button type="submit">通知我</button></form><p class="msg" id="notify-msg" role="status" aria-live="polite"></p>'
+            f'<script>{NOTIFY_JS}</script></section>')
+
+
+PRIVACY_BODY = """<div class="wrap legal">
+<h1>隱私權與通知說明</h1>
+<p>本站是個人製作的好市多特價整理網站，與好市多（Costco）沒有任何關係。</p>
+<h2>我們收集什麼</h2>
+<ul><li>只有在你使用「有特價時通知我」時，才會收到你填的 email 和你追蹤的商品編號。</li>
+<li>不需要註冊，不收集姓名、電話、地址或付款資料。</li>
+<li>網站本身不使用追蹤 Cookie。</li></ul>
+<h2>怎麼使用</h2>
+<ul><li>email 只用來寄送你追蹤商品的特價通知，以及第一次的確認信。</li>
+<li>不會出售、出租或提供給任何第三方，也不會寄送廣告信。</li>
+<li>資料存放在本站管理的 Google 試算表中，通知信由 Google 的 Gmail 服務寄出。</li></ul>
+<h2>怎麼取消或刪除</h2>
+<ul><li>每封通知信底部都有「不再追蹤這件」「取消全部通知」連結，按下即生效。</li>
+<li>若要刪除你的 email 紀錄，請回覆任一封通知信告知，我們會刪除。</li></ul>
+<h2>資料來源</h2>
+<p>商品、價格與照片來自好市多官網公開資訊與會員護照；實際價格、庫存與活動條件以好市多官網與賣場現場為準。</p>
+</div>"""
+
+
 def store_box(sd: dict | None) -> str:
     if not sd:
         return ""
@@ -768,6 +863,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
     {price_html}{online_note}
     <a class="buy" href="{esc(r.get('url'))}" rel="nofollow noopener" target="_blank">到好市多官網購買</a>
     <p class="fine">會開啟好市多官網，價格與活動以官網為準。商品編號 {esc(code)}</p>
+    {notify_form(code, r.get('name') or '')}
   </div>
 </div>
 <section class="verdict">
@@ -843,6 +939,11 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         f.write("</urlset>\n")
     with open(os.path.join(out, "robots.txt"), "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n")
+    with open(os.path.join(out, "deals.json"), "w", encoding="utf-8") as f:
+        json.dump(deals_for_notify(store + deals), f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "privacy.html"), "w", encoding="utf-8") as f:
+        f.write(page(f"隱私權與通知說明｜{SITE_NAME}", PRIVACY_BODY, "本站如何處理特價通知的 email。",
+                     f"{SITE_BASE}/privacy.html", ""))
     with open(os.path.join(out, "style.css"), "w", encoding="utf-8") as f:
         f.write(CSS)
     open(os.path.join(out, ".nojekyll"), "w").close()
