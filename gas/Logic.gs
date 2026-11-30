@@ -74,40 +74,128 @@ function dealLine(d) {
   return where + ' ' + money(d.p) + was + when + end + wk;
 }
 
-/** 一封信列出這個人所有有特價的追蹤商品。 */
+var IMG_BASE = 'https://www.costco.com.tw/medias/sys_master/images/';
+var PENDING_TTL_MS = 7 * 24 * 3600 * 1000;
+
+function md_(s) { return s ? s.slice(5).replace('-', '/') : ''; }
+function pct_(d) { return d.b ? Math.round((d.b - d.p) / d.b * 100) : 0; }
+function bestDeal(list) { return list.slice().sort(function (a, b) { return a.p - b.p; })[0]; }
+
+/** 「賣場特價，省 $860（22%），到 12/20」 */
+function mainLine(d) {
+  var kind = d.ch === 's' ? '賣場特價' : (d.b ? '線上特價' : '線上降價');
+  var save = d.b ? '，省 ' + money(d.b - d.p) + '（' + pct_(d) + '%）' : '';
+  var when = d.ch === 's' && d.st === 'next' ? '，' + md_(d.sd) + ' 開始' : '';
+  var end = d.end ? '，到 ' + md_(d.end) : '';
+  return kind + save + when + end + (d.wk ? '，平日限定' : '');
+}
+
+/** 賣場與線上同時有價格時的比價句。 */
+function compareLine(list) {
+  var s = list.filter(function (d) { return d.ch === 's'; })[0], o = list.filter(function (d) { return d.ch === 'o'; })[0];
+  if (!s || !o) return '';
+  var diff = o.p - s.p;
+  if (diff > 0) return '線上 ' + money(o.p) + '，賣場便宜 ' + money(diff);
+  if (diff < 0) return '賣場 ' + money(s.p) + '，線上便宜 ' + money(-diff);
+  return '賣場與線上同價';
+}
+
+/** 同類也在特價：與第一件商品同分類、使用者沒追蹤的，折扣最多的前 n 件。 */
+function pickRelated(dealsByCode, items, n) {
+  var mine = {};
+  items.forEach(function (it) { mine[it.code] = true; });
+  var k = items[0].deals[0].k;
+  var pool = Object.keys(dealsByCode).filter(function (c) { return !mine[c]; }).map(function (c) {
+    var b = bestDeal(dealsByCode[c]);
+    return {c: c, n: b.n, p: b.p, b: b.b, im: b.im, k: b.k, pct: pct_(b)};
+  }).filter(function (d) { return d.pct > 0; });
+  var same = k && k !== 'other' ? pool.filter(function (d) { return d.k === k; }) : [];
+  var list = (same.length >= n ? same : pool).sort(function (a, b) { return b.pct - a.pct; });
+  return list.slice(0, n);
+}
+
+/** 未確認超過 7 天的訂閱要刪除（資料最小化）。 */
+function isStalePending(status, createdIso, nowMs) {
+  if (status !== 'pending') return false;
+  var t = Date.parse(createdIso);
+  return !isNaN(t) && nowMs - t > PENDING_TTL_MS;
+}
+
+function img_(im, size, radius) {
+  return im ? '<img src="' + escapeHtml(IMG_BASE + im) + '" width="' + size + '" height="' + size + '" alt="" ' +
+    'style="display:block;width:' + size + 'px;height:' + size + 'px;object-fit:contain;background:#f5f5f7;border-radius:' + radius + 'px">'
+    : '<div style="width:' + size + 'px;height:' + size + 'px;background:#f5f5f7;border-radius:' + radius + 'px"></div>';
+}
+
+/**
+ * 通知信：主旨寫商品與價格；每件商品有照片、價格、比價與「看價格紀錄和比價」按鈕；下方同類特價。
+ * opts: {siteBase, token, appUrl, senderName, related: [...], test: bool}
+ */
 function renderEmail(items, opts) {
-  var site = opts.siteBase, token = encodeURIComponent(opts.token), app = opts.appUrl;
-  var first = items[0].deals[0].n;
-  var subject = '特價通知：' + first + (items.length > 1 ? ' 等 ' + items.length + ' 件' : '');
-  var rows = items.map(function (it) {
-    var n = it.deals[0].n;
-    var link = site + '/p/' + encodeURIComponent(it.code) + '.html';
-    var unsub = app + '?a=unsub&t=' + token + '&c=' + encodeURIComponent(it.code);
+  var site = opts.siteBase, token = encodeURIComponent(opts.token || ''), app = opts.appUrl;
+  var font = "font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif";
+  var first = bestDeal(items[0].deals);
+  var short = first.n.length > 22 ? first.n.slice(0, 22) + '…' : first.n;
+  var subject = (opts.test ? '[測試] ' : '') + short + '降到 ' + money(first.p) +
+    (items.length > 1 ? ' 等 ' + items.length + ' 件特價' : (first.b ? '（省 ' + money(first.b - first.p) + '）' : ''));
+  var pre = mainLine(first) + (compareLine(items[0].deals) ? '，' + compareLine(items[0].deals) : '');
+
+  var blocks = items.map(function (it) {
+    var b = bestDeal(it.deals);
+    var url = site + '/p/' + encodeURIComponent(it.code) + '.html?ref=mail';
     var lines = it.deals.map(function (d) {
-      return '<div style="color:#d70015;font-weight:600">' + escapeHtml(dealLine(d)) + '</div>';
+      return '<div style="font-size:13px;color:#6e6e73;margin-top:2px">' + escapeHtml(mainLine(d)) + '</div>';
     }).join('');
-    return '<tr><td style="padding:14px 0;border-bottom:1px solid #e5e5ea">' +
-      '<a href="' + escapeHtml(link) + '" style="color:#1d1d1f;font-size:16px;text-decoration:none">' + escapeHtml(n) + '</a>' +
-      lines +
-      '<div style="font-size:12px;margin-top:4px"><a href="' + escapeHtml(unsub) + '" style="color:#6e6e73">不再追蹤這件</a></div>' +
-      '</td></tr>';
+    var cmp = compareLine(it.deals);
+    var unsub = app + '?a=unsub&t=' + token + '&c=' + encodeURIComponent(it.code);
+    return '<tr><td style="padding:18px 0;border-bottom:1px solid #e5e5ea">' +
+      '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>' +
+      '<td style="width:120px;vertical-align:top"><a href="' + escapeHtml(url) + '">' + img_(b.im, 108, 12) + '</a></td>' +
+      '<td style="vertical-align:top;padding-left:14px">' +
+      '<a href="' + escapeHtml(url) + '" style="color:#1d1d1f;font-size:16px;font-weight:600;text-decoration:none;line-height:1.35">' + escapeHtml(b.n) + '</a>' +
+      '<div style="margin-top:6px"><span style="font-size:24px;font-weight:600;color:#d70015">' + money(b.p) + '</span>' +
+      (b.b ? ' <span style="font-size:14px;color:#86868b;text-decoration:line-through">' + money(b.b) + '</span>' : '') + '</div>' +
+      lines + (cmp ? '<div style="font-size:13px;color:#1d1d1f;margin-top:2px">' + escapeHtml(cmp) + '</div>' : '') +
+      '<div style="margin-top:12px"><a href="' + escapeHtml(url) + '" style="display:inline-block;background:#0071e3;color:#ffffff;padding:9px 20px;border-radius:980px;text-decoration:none;font-size:15px">看價格紀錄和比價</a></div>' +
+      '<div style="font-size:12px;margin-top:8px"><a href="' + escapeHtml(unsub) + '" style="color:#86868b">不再追蹤這件</a></div>' +
+      '</td></tr></table></td></tr>';
   }).join('');
+
+  var rel = opts.related || [];
+  var relHtml = rel.length ? '<div style="margin-top:26px"><div style="font-size:15px;font-weight:600;margin-bottom:10px">同類也在特價</div>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>' +
+    rel.map(function (d) {
+      var u = site + '/p/' + encodeURIComponent(d.c) + '.html?ref=mail';
+      return '<td style="width:33%;vertical-align:top;padding-right:10px"><a href="' + escapeHtml(u) + '" style="text-decoration:none;color:#1d1d1f">' +
+        img_(d.im, 150, 10) + '<div style="font-size:12px;margin-top:6px;line-height:1.35">' + escapeHtml(d.n.length > 26 ? d.n.slice(0, 26) + '…' : d.n) + '</div>' +
+        '<div style="font-size:13px;color:#d70015;font-weight:600">' + money(d.p) + (d.pct ? '　-' + d.pct + '%' : '') + '</div></a></td>';
+    }).join('') + '</tr></table>' +
+    '<div style="text-align:center;margin-top:14px"><a href="' + escapeHtml(site + '/?ref=mail#deals') + '" style="color:#0066cc;font-size:14px;text-decoration:none">看今天全部特價 ›</a></div></div>' : '';
+
   var manage = app + '?a=manage&t=' + token;
-  var html = '<div style="font-family:-apple-system,BlinkMacSystemFont,\'PingFang TC\',\'Noto Sans TC\',sans-serif;max-width:560px;margin:0 auto;color:#1d1d1f">' +
-    '<p style="font-size:15px">你追蹤的商品有特價：</p>' +
-    '<table style="width:100%;border-collapse:collapse">' + rows + '</table>' +
-    '<p style="font-size:12px;color:#6e6e73;margin-top:20px">價格以好市多官網與賣場現場為準。' +
+  var html = '<div style="display:none;max-height:0;overflow:hidden">' + escapeHtml(pre) + '</div>' +
+    '<div style="' + font + ';max-width:560px;margin:0 auto;padding:8px 4px;color:#1d1d1f">' +
+    (opts.test ? '<div style="background:#f5f5f7;border-radius:8px;padding:8px 12px;font-size:12px;color:#6e6e73;margin-bottom:10px">這是後台寄出的測試信，用今天的真實特價產生。</div>' : '') +
+    '<div style="font-size:13px;color:#6e6e73">你追蹤的商品特價了</div>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">' + blocks + '</table>' +
+    relHtml +
+    '<div style="font-size:11px;color:#86868b;margin-top:28px;line-height:1.7;border-top:1px solid #e5e5ea;padding-top:12px">' +
+    '價格以好市多官網與賣場現場為準。' + escapeHtml(opts.senderName) + '為個人製作，非好市多官方。<br>' +
     '<a href="' + escapeHtml(manage) + '" style="color:#0066cc">管理追蹤清單</a>　' +
-    '<a href="' + escapeHtml(app + '?a=unsuball&t=' + token) + '" style="color:#0066cc">取消全部通知</a></p>' +
-    '<p style="font-size:12px;color:#6e6e73">' + escapeHtml(opts.senderName) + '（非好市多官方）</p></div>';
-  var text = '你追蹤的商品有特價：\n\n' + items.map(function (it) {
-    return it.deals[0].n + '\n' + it.deals.map(dealLine).join('\n') + '\n' + site + '/p/' + it.code + '.html';
+    '<a href="' + escapeHtml(app + '?a=unsuball&t=' + token) + '" style="color:#0066cc">取消全部通知</a>　' +
+    '<a href="' + escapeHtml(site + '/privacy.html') + '" style="color:#0066cc">隱私權說明</a></div></div>';
+
+  var text = '你追蹤的商品特價了\n\n' + items.map(function (it) {
+    var b = bestDeal(it.deals);
+    return b.n + '\n' + money(b.p) + (b.b ? '（原價 ' + money(b.b) + '）' : '') + '\n' + it.deals.map(mainLine).join('\n') +
+      (compareLine(it.deals) ? '\n' + compareLine(it.deals) : '') + '\n看價格紀錄和比價：' + site + '/p/' + it.code + '.html?ref=mail';
   }).join('\n\n') + '\n\n管理追蹤清單：' + manage + '\n取消全部通知：' + app + '?a=unsuball&t=' + token;
   return {subject: subject, html: html, text: text};
 }
 
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
-    canResendConfirm: canResendConfirm, currentKey: currentKey, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine,
+    canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }

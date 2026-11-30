@@ -18,7 +18,6 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 TW = timezone(timedelta(hours=8))
-SITE_NAME = os.environ.get("SITE_NAME", "降價雷達")
 PREVIEW = bool(os.environ.get("PREVIEW"))  # 預覽版：不給搜尋引擎收錄、頁面上方標示
 SITE_BASE = os.environ.get("SITE_BASE", "https://bochen0816.github.io/tw-deal-tracker").rstrip("/")
 RECENT_DAYS = 7
@@ -35,6 +34,10 @@ def _load_config() -> dict:
 
 CONFIG = _load_config()
 SUBSCRIBE_URL = os.environ.get("SUBSCRIBE_URL", CONFIG.get("subscribe_url", ""))
+# 網站名稱只在 config.json 改一處：網站、隱私權頁、通知信寄件人都用它
+SITE_NAME = os.environ.get("SITE_NAME", CONFIG.get("site_name") or "降價雷達")
+NAME_TENTATIVE = bool(CONFIG.get("name_is_tentative", True))
+CONTACT_EMAIL = CONFIG.get("contact_email", "")
 
 DISCLAIMER = (
     "本站為個人製作的非官方網站，與好市多（Costco）無任何關係。"
@@ -164,6 +167,30 @@ def build_lookup(state: dict, deals: list[dict], today: str) -> dict[str, list]:
     return out
 
 
+# 開放一般搜尋引擎與 AI 爬蟲（讓 AI 回答時能引用本站）。預覽版另有 noindex 標記。
+AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User",
+           "PerplexityBot", "Perplexity-User", "Google-Extended", "Applebot-Extended", "Bingbot"]
+ROBOTS_TXT = ("User-agent: *\nAllow: /\n\n" + "".join(f"User-agent: {b}\nAllow: /\n\n" for b in AI_BOTS)
+              + "Sitemap: {sitemap}\n")
+
+
+def site_status(meta: dict, state: dict, deals: list[dict], store: list[dict], store_items: list[dict], today: str) -> dict:
+    """給後台每天檢查用：資料日期、數量、會員護照狀態。"""
+    ends = [it.get("end") for it in store_items if it.get("channel") == "store" and it.get("end")]
+    return {
+        "date_tw": today,
+        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "products_checked": meta.get("unique_count") or len(state),
+        "products_listed": sum(1 for r in state.values() if r.get("last_seen") == today and r.get("price") is not None),
+        "online_deals": sum(1 for d in deals if d.get("a")),
+        "store_now": sum(1 for d in store if d["st"] == "now"),
+        "store_next": sum(1 for d in store if d["st"] == "next"),
+        "store_items_parsed": len(store_items),
+        "store_latest_end": max(ends) if ends else "",
+        "store_sources": sorted({it.get("source") for it in store_items if it.get("source")}),
+    }
+
+
 def deals_for_notify(deals: list[dict]) -> dict[str, list[dict]]:
     """給 Email 通知用的特價資料：{商品編號: [特價...]}，賣場與線上可能同時存在。"""
     out: dict[str, list[dict]] = defaultdict(list)
@@ -177,7 +204,8 @@ def deals_for_notify(deals: list[dict]) -> dict[str, list[dict]]:
         else:
             end, was = d.get("ed", ""), d.get("b")
         out[d["c"]].append({"c": d["c"], "n": d["n"], "p": d["p"], "b": was, "ch": d["ch"],
-                            "st": d.get("st", "now"), "sd": d.get("sd", ""), "end": end, "wk": bool(d.get("wk"))})
+                            "st": d.get("st", "now"), "sd": d.get("sd", ""), "end": end, "wk": bool(d.get("wk")),
+                            "im": d.get("im") or "", "k": d.get("k") or "other"})
     return dict(out)
 
 
@@ -383,6 +411,7 @@ footer p{margin:0 0 6px;max-width:60em}
 .prod{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px;align-items:start;margin-top:12px}
 .prod .ph{border-radius:20px}
 .crumb{font-size:13px;color:var(--muted)}
+.summary{font-size:15px;color:var(--muted);margin:-8px 0 18px}
 .prod h1{font-size:clamp(26px,3.4vw,36px);font-weight:600;letter-spacing:-.02em;line-height:1.15;margin:4px 0 20px}
 .lbl{font-size:13px;color:var(--muted);margin:0 0 2px}
 .big{font-size:30px;font-weight:600;letter-spacing:-.02em}
@@ -431,6 +460,8 @@ table.changes td:last-child{text-align:right}
 .notify button{font:15px var(--font);background:var(--ink);color:#fff;border:0;border-radius:980px;padding:11px 22px;cursor:pointer}
 .notify button[disabled]{opacity:.5;cursor:default}
 .notify .msg{font-size:14px;margin:10px 0 0;color:var(--ink)}
+.consent{font-size:12px;color:var(--muted);margin:8px 0 0}
+.consent a{color:var(--link)}
 .notify .msg.err{color:var(--sale)}
 .legal{max-width:720px;margin:24px auto 0}
 .legal h1{font-size:36px;font-weight:600;letter-spacing:-.02em;margin:24px 0 16px}
@@ -475,7 +506,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{esc(SITE_NAME)}</a>
 <nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#track">追蹤商品</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
-<footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME)} 為暫定名稱。<a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
+<footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
 </body></html>"""
 
 
@@ -795,7 +826,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
 <script>{INDEX_JS}</script>
 <script>{TRACK_JS}</script>
 <script>{NOTIFY_JS}</script>
-<template id="notify-tpl">{notify_form("__CODE__", "__NAME__", with_script=False)}</template>
+<template id="notify-tpl">{notify_form("__CODE__", "__NAME__", with_script=False, root="")}</template>
 """
     desc = (f"好市多賣場特價 {n_store} 件、線上特價 {stats['promo']} 件，最高折 {stats['max_pct']:.0f}%。"
             "每天自動整理會員護照與線上購物優惠，標出省多少、還剩幾天，附價格紀錄。")
@@ -876,32 +907,46 @@ document.addEventListener('submit', async e => {
 """
 
 
-def notify_form(code: str, name: str, with_script: bool = True) -> str:
+def notify_form(code: str, name: str, with_script: bool = True, root: str = "../") -> str:
     form = (f'<form class="notify-form" data-url="{esc(SUBSCRIBE_URL)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
             f'<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="你的 email" aria-label="Email" required>'
-            f'<button type="submit">通知我</button></form><p class="msg" role="status" aria-live="polite"></p>')
+            f'<button type="submit">通知我</button></form>'
+            f'<p class="consent">送出即表示你同意依<a href="{{ROOT}}privacy.html">隱私權與通知說明</a>處理你的 email。</p>'
+            f'<p class="msg" role="status" aria-live="polite"></p>')
+    form = form.replace("{ROOT}", root)
     return (f'<section class="notify"><h3>下次特價或再降價時通知我</h3>'
             f'<p class="fine" style="margin:0">輸入 email 就好，不用註冊。現在的特價不會再寄，只通知之後的新特價或再降價；每封信都能取消。</p>'
             f'{form}{f"<script>{NOTIFY_JS}</script>" if with_script else ""}</section>')
 
 
-PRIVACY_BODY = """<div class="wrap legal">
+def privacy_body() -> str:
+    """依個資法第 8 條應告知事項撰寫：蒐集者、目的、類別、期間／地區／對象／方式、權利、不提供的影響。"""
+    contact = (f'寄信到 <a href="mailto:{esc(CONTACT_EMAIL)}">{esc(CONTACT_EMAIL)}</a>，或' if CONTACT_EMAIL else "")
+    return f"""<div class="wrap legal">
 <h1>隱私權與通知說明</h1>
-<p>本站是個人製作的好市多特價整理網站，與好市多（Costco）沒有任何關係。</p>
-<h2>我們收集什麼</h2>
-<ul><li>只有在你使用「有特價時通知我」時，才會收到你填的 email 和你追蹤的商品編號。</li>
-<li>不需要註冊，不收集姓名、電話、地址或付款資料。</li>
-<li>網站本身不使用追蹤 Cookie。</li></ul>
-<h2>怎麼使用</h2>
-<ul><li>email 只用來寄送你追蹤商品的特價通知，以及第一次的確認信。</li>
-<li>不會出售、出租或提供給任何第三方，也不會寄送廣告信。</li>
-<li>資料存放在本站管理的 Google 試算表中，通知信由 Google 的 Gmail 服務寄出。</li></ul>
-<h2>怎麼取消或刪除</h2>
-<ul><li>每封通知信底部都有「不再追蹤這件」「取消全部通知」連結，按下即生效。</li>
-<li>若要刪除你的 email 紀錄，請回覆任一封通知信告知，我們會刪除。</li></ul>
+<p>本站「{esc(SITE_NAME)}」是個人製作的好市多特價整理網站，與好市多（Costco）沒有任何關係。以下說明「有特價時通知我」功能如何處理你的資料。</p>
+<h2>一、誰蒐集你的資料</h2>
+<p>{esc(SITE_NAME)}（個人經營）。聯絡方式：{contact}直接回覆任一封通知信。</p>
+<h2>二、蒐集的目的</h2>
+<p>寄送你追蹤商品的特價通知，以及第一次訂閱的確認信。不會用來寄廣告，也不會用在其他目的。</p>
+<h2>三、蒐集哪些資料</h2>
+<ul><li>你填寫的 email。</li><li>你追蹤的商品編號與名稱、訂閱狀態、訂閱時間。</li></ul>
+<p>不需要註冊，不蒐集姓名、電話、地址或付款資料。網站本身不使用追蹤 Cookie。</p>
+<h2>四、使用的期間、地區、對象與方式</h2>
+<ul><li>期間：從訂閱開始，到你取消為止。取消全部通知時，你的 email 會立即刪除；送出後 7 天內沒有確認的訂閱，會自動刪除。</li>
+<li>地區：資料存放在 Google 的雲端服務（Google 試算表），伺服器可能位於台灣以外。</li>
+<li>對象：只有本站使用。不會出售、出租或提供給第三方；Google 僅提供存放與寄信服務。</li>
+<li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
+<h2>五、你的權利與行使方式</h2>
+<p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
+<ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效。</li>
+<li>其他請求請{contact or "直接"}回覆任一封通知信，我們會盡快處理。</li></ul>
+<h2>六、不提供資料的影響</h2>
+<p>是否提供 email 由你自由決定。不提供只是收不到特價通知，網站其他功能都可以照常使用。</p>
 <h2>資料來源</h2>
 <p>商品、價格與照片來自好市多官網公開資訊與會員護照；實際價格、庫存與活動條件以好市多官網與賣場現場為準。</p>
 </div>"""
+
 
 
 def store_box(sd: dict | None) -> str:
@@ -917,6 +962,51 @@ def store_box(sd: dict | None) -> str:
             f"<div class='big sale'>{money(sd['p'])}<s>{money(sd['b'])}</s></div>"
             f"<p class='note'>省 {money(sd['a'])}（{sd['ap']:.0f}%），優惠期間 {esc(when)}。會員護照賣場售價，各賣場以現場為準。</p>"
             f"{also}</div>")
+
+
+def summary_sentence(r: dict, today: str, now: datetime, store_deal: dict | None) -> str:
+    """可以被直接引用的一句話：寫清楚日期、通路、價格與期限。"""
+    parts = []
+    if store_deal:
+        when = "" if store_deal["st"] == "now" else f"{_md(store_deal['sd'])} 起"
+        parts.append(f"賣場售價 {money(store_deal['p'])}（會員護照特價，{when}至 {_md(store_deal['ed'])}）")
+    price = r.get("price") if r.get("last_seen") == today else None
+    if price is not None:
+        end = parse_utc(r.get("promo_end"))
+        promo = bool(r.get("promo_amount")) and (end is None or end > now)
+        tail = f"（特價至 {end.astimezone(TW).strftime('%m/%d')}）" if promo and end else ""
+        parts.append(f"線上售價 {money(price)}{tail}")
+    elif r.get("last_seen") != today:
+        parts.append("今天官網未列出（可能已下架或缺貨）")
+    else:
+        parts.append("線上未公開價格")
+    return f"截至 {today.replace('-', '/')}，好市多「{r.get('name') or ''}」的{'，'.join(parts)}。"
+
+
+def product_jsonld(code: str, r: dict, today: str, now: datetime, store_deal: dict | None, canonical: str) -> str:
+    """結構化資料（Product／Offer）。價格是好市多的售價，賣家標示為好市多。"""
+    offers = []
+    seller = {"@type": "Organization", "name": "Costco 好市多"}
+    if r.get("price") is not None and r.get("last_seen") == today:
+        o = {"@type": "Offer", "price": round(r["price"]), "priceCurrency": "TWD", "url": r.get("url"),
+             "availability": "https://schema.org/InStock" if r.get("available", True) else "https://schema.org/OutOfStock",
+             "seller": seller}
+        end = parse_utc(r.get("promo_end"))
+        if r.get("promo_amount") and end and end > now:
+            o["priceValidUntil"] = end.astimezone(TW).strftime("%Y-%m-%d")
+        offers.append(o)
+    if store_deal:
+        offers.append({"@type": "Offer", "price": round(store_deal["p"]), "priceCurrency": "TWD",
+                       "priceValidUntil": store_deal["ed"], "availability": "https://schema.org/InStoreOnly",
+                       "seller": seller, "description": "會員護照賣場售價"})
+    product = {"@type": "Product", "name": r.get("name") or "", "sku": code, "url": canonical}
+    if r.get("image"):
+        product["image"] = r["image"]
+    if offers:
+        product["offers"] = offers if len(offers) > 1 else offers[0]
+    graph = {"@context": "https://schema.org",
+             "@graph": [{"@type": "WebPage", "url": canonical, "dateModified": today, "name": r.get("name") or ""}, product]}
+    return f'<script type="application/ld+json">{safe_json(graph)}</script>'
 
 
 def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str, now: datetime,
@@ -959,6 +1049,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
   <div>
     <div class="crumb">{esc(cat)}</div>
     <h1>{esc(r.get('name'))}</h1>
+    <p class="summary">{esc(summary_sentence(r, today, now, store_deal))}</p>
     {store_box(store_deal)}
     <p class="lbl">線上購物售價</p>
     {price_html}{online_note}
@@ -972,7 +1063,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
   <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
     <p class="fine">價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>
 </section>
-{rel}</div>"""
+{rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""
     desc = f"{r.get('name')} 目前 {money(price)}。{say}。附每日價格紀錄。"
     with open(os.path.join(out_dir, f"{code}.html"), "w", encoding="utf-8") as f:
         f.write(page(f"{r.get('name')}｜價格紀錄｜{SITE_NAME}", body, desc, f"{SITE_BASE}/p/{code}.html", "../"))
@@ -1033,19 +1124,22 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code))
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
-    urls = [SITE_BASE + "/"] + [f"{SITE_BASE}/p/{c}.html" for c in sorted(state)]
+    urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today)] + [
+        (f"{SITE_BASE}/p/{c}.html", state[c].get("last_seen") or today) for c in sorted(state)]
     with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-        f.writelines(f"<url><loc>{esc(u)}</loc></url>\n" for u in urls)
+        f.writelines(f"<url><loc>{esc(u)}</loc><lastmod>{esc(d)}</lastmod></url>\n" for u, d in urls)
         f.write("</urlset>\n")
     with open(os.path.join(out, "robots.txt"), "w", encoding="utf-8") as f:
-        f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n")
+        f.write(ROBOTS_TXT.format(sitemap=f"{SITE_BASE}/sitemap.xml"))
     with open(os.path.join(out, "lookup.json"), "w", encoding="utf-8") as f:
         json.dump(build_lookup(state, store + deals, today), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "deals.json"), "w", encoding="utf-8") as f:
         json.dump(deals_for_notify(store + deals), f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "status.json"), "w", encoding="utf-8") as f:
+        json.dump(site_status(meta, state, deals, store, store_items or [], today), f, ensure_ascii=False)
     with open(os.path.join(out, "privacy.html"), "w", encoding="utf-8") as f:
-        f.write(page(f"隱私權與通知說明｜{SITE_NAME}", PRIVACY_BODY, "本站如何處理特價通知的 email。",
+        f.write(page(f"隱私權與通知說明｜{SITE_NAME}", privacy_body(), "本站如何處理特價通知的 email。",
                      f"{SITE_BASE}/privacy.html", ""))
     with open(os.path.join(out, "style.css"), "w", encoding="utf-8") as f:
         f.write(CSS)

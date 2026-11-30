@@ -1,0 +1,154 @@
+// 後台完整流程測試：用模擬的 Google 試算表／Gmail 執行 Code.gs + Logic.gs
+// 執行：node --test tests/gas_flow.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
+  const sheets = {};
+  const mails = [];
+  const props = {};
+  let quota = 100;
+  let clock = Date.parse(now);
+  function Sheet(name) {
+    this.name = name; this.rows = [];
+  }
+  Sheet.prototype = {
+    appendRow(r) { this.rows.push(r.slice()); },
+    setFrozenRows() {},
+    getDataRange() { const rows = this.rows; return {getValues: () => rows.map(r => r.slice())}; },
+    getRange(r, c, nr = 1, nc = 1) {
+      const sh = this;
+      return {
+        setValue(v) { while (sh.rows.length < r) sh.rows.push([]); sh.rows[r - 1][c - 1] = v; },
+        setValues(vals) { vals.forEach((row, i) => row.forEach((v, j) => { while (sh.rows.length < r + i) sh.rows.push([]); sh.rows[r - 1 + i][c - 1 + j] = v; })); },
+        setFontWeight() {}, setWrap() {},
+      };
+    },
+    deleteRow(r) { this.rows.splice(r - 1, 1); },
+    clear() { this.rows = []; },
+    setColumnWidth() {},
+  };
+  const book = {
+    getSheetByName: n => sheets[n] || null,
+    insertSheet: n => (sheets[n] = new Sheet(n)),
+    getSheets: () => Object.values(sheets),
+    deleteSheet: s => { delete sheets[s.name]; },
+    getUrl: () => 'https://sheet',
+  };
+  const RealDate = Date;
+  class FakeDate extends RealDate {
+    constructor(...a) { super(...(a.length ? a : [clock])); }
+    static now() { return clock; }
+  }
+  const ctx = {
+    Date: FakeDate, JSON, Math, String, Object, Array, Error, encodeURIComponent, isNaN, parseInt,
+    SpreadsheetApp: {getActiveSpreadsheet: () => book, getUi: () => { throw new Error('no ui'); }},
+    MailApp: {sendEmail: m => { quota--; mails.push(m); }, getRemainingDailyQuota: () => quota},
+    UrlFetchApp: {fetch: url => ({
+      getResponseCode: () => 200,
+      getContentText: () => JSON.stringify(url.endsWith('status.json') ? ctx._status : ctx._deals),
+    })},
+    PropertiesService: {getScriptProperties: () => ({getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }})},
+    CacheService: {getScriptCache: () => ({get: () => null, put: () => {}})},
+    LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})},
+    Utilities: {getUuid: () => 'tok-' + Math.random().toString(36).slice(2, 8),
+      formatDate: (d, tz, f) => new RealDate(d.getTime() + 8 * 3600e3).toISOString().slice(0, f.includes('HH') ? 16 : 10).replace('T', ' ')},
+    Session: {getEffectiveUser: () => ({getEmail: () => 'admin@site.com'})},
+    ScriptApp: {getService: () => ({getUrl: () => 'https://app'}), getProjectTriggers: () => [], newTrigger: () => ({timeBased: () => ({everyDays: () => ({atHour: () => ({create() {}})})})})},
+    ContentService: {createTextOutput: t => ({setMimeType: () => JSON.parse(t)}), MimeType: {JSON: 'json'}},
+    HtmlService: {createHtmlOutput: h => ({setTitle: t => ({title: t, html: h})})},
+    _deals: deals, _status: status,
+  };
+  vm.createContext(ctx);
+  const dir = path.join(__dirname, '..', 'gas');
+  vm.runInContext(fs.readFileSync(path.join(dir, 'Logic.gs'), 'utf8') + fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8'), ctx);
+  return {ctx, sheets, mails, props, tick: ms => { clock += ms; }, setDeals: d => { ctx._deals = d; }, setStatus: s => { ctx._status = s; }};
+}
+
+const D = (o = {}) => ({c: '162416', n: '飛利浦 咖啡機', p: 3139, b: 3999, ch: 's', st: 'now', sd: '2026-11-30', end: '2026-12-20', wk: false, im: 'a.webp', k: 'X', ...o});
+const OK_STATUS = {date_tw: '2026-12-01', products_checked: 10000, online_deals: 600, store_now: 40, store_next: 0, store_items_parsed: 120, store_latest_end: '2026-12-20'};
+const post = (env, email, code, name = '商品') => env.ctx.doPost({postData: {contents: JSON.stringify({email, code, name})}});
+const get = (env, a, t, c) => env.ctx.doGet({parameter: {a, t, c}});
+
+test('訂閱 → 確認信 → 確認 → 新特價寄一次 → 不重複寄 → 再降價再寄', () => {
+  const env = makeEnv({deals: {'999': [D({c: '999'})]}, status: OK_STATUS});
+  assert.deepStrictEqual(post(env, 'Me@X.com', '162416'), {ok: true, status: 'pending'});
+  assert.strictEqual(env.mails.length, 1);
+  assert.ok(env.mails[0].subject.startsWith('請確認特價通知'));
+  // 10 分鐘內再訂閱另一件：不重寄確認信
+  post(env, 'me@x.com', '999');
+  assert.strictEqual(env.mails.length, 1);
+  // 訂閱當下 999 已在特價：lastKey 已記錄
+  const subs = env.sheets.subs.rows;
+  assert.ok(subs[2][5] && subs[1][5] === '');
+  // 確認
+  const token = env.sheets.emails.rows[1][1];
+  assert.strictEqual(get(env, 'confirm', token).title, '訂閱完成');
+  assert.ok(env.sheets.subs.rows.slice(1).every(r => r[3] === 'active'));
+  // 162416 開始特價；999 是訂閱時就在的特價 → 只寄 162416
+  env.setDeals({'162416': [D()], '999': [D({c: '999'})]});
+  env.ctx.daily();
+  const notes = env.mails.filter(m => m.to === 'me@x.com' && !m.subject.startsWith('請確認'));
+  assert.strictEqual(notes.length, 1);
+  assert.ok(notes[0].subject.includes('飛利浦 咖啡機降到 $3,139'));
+  assert.ok(notes[0].htmlBody.includes('看價格紀錄和比價'));
+  // 隔天同一個特價：不再寄
+  env.ctx.daily();
+  assert.strictEqual(env.mails.filter(m => m.to === 'me@x.com').length, 2);
+  // 再降價：再寄
+  env.setDeals({'162416': [D({p: 2999})], '999': [D({c: '999'})]});
+  env.ctx.daily();
+  assert.strictEqual(env.mails.filter(m => m.to === 'me@x.com').length, 3);
+});
+
+test('取消單件刪除該筆；取消全部刪除 email 與所有追蹤', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'a@x.com', '111'); post(env, 'a@x.com', '222'); post(env, 'b@x.com', '111');
+  const tokenA = env.sheets.emails.rows.find(r => r[0] === 'a@x.com')[1];
+  get(env, 'unsub', tokenA, '111');
+  assert.deepStrictEqual(env.sheets.subs.rows.slice(1).map(r => r[0] + ':' + r[1]), ['a@x.com:222', 'b@x.com:111']);
+  assert.strictEqual(get(env, 'unsuball', tokenA).title, '已取消全部通知');
+  assert.deepStrictEqual(env.sheets.subs.rows.slice(1).map(r => r[0]), ['b@x.com']);
+  assert.ok(!env.sheets.emails.rows.some(r => r[0] === 'a@x.com'));
+  assert.strictEqual(get(env, 'manage', tokenA).title, '找不到這個訂閱');
+});
+
+test('未確認超過 7 天自動刪除；壞資料被拒絕', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'late@x.com', '111');
+  assert.deepStrictEqual(post(env, 'not-an-email', '111'), {ok: false, error: 'bad_email'});
+  assert.deepStrictEqual(post(env, 'a@x.com', '12;DROP'), {ok: false, error: 'bad_code'});
+  env.tick(8 * 24 * 3600e3);
+  env.setStatus({...OK_STATUS, date_tw: '2026-12-09'});
+  env.ctx.daily();
+  assert.strictEqual(env.sheets.subs.rows.length, 1);   // 只剩標題列
+  assert.strictEqual(env.sheets.emails.rows.length, 1);
+});
+
+test('網站沒更新：寄警示信給管理者，同一天同樣問題只寄一次；狀態頁寫出問題', () => {
+  const env = makeEnv({deals: {}, status: {...OK_STATUS, date_tw: '2026-11-29'}});
+  env.ctx.daily();
+  env.ctx.daily();
+  const alerts = env.mails.filter(m => m.to === 'admin@site.com');
+  assert.strictEqual(alerts.length, 1);
+  assert.ok(alerts[0].subject.includes('需要注意') && alerts[0].body.includes('網站今天沒有更新'));
+  const status = Object.fromEntries(env.sheets['狀態'].rows);
+  assert.ok(status['狀態'].startsWith('需要注意'));
+  // 正常的日子不寄
+  const env2 = makeEnv({deals: {}, status: OK_STATUS});
+  env2.ctx.daily();
+  assert.strictEqual(env2.mails.length, 0);
+  assert.strictEqual(Object.fromEntries(env2.sheets['狀態'].rows)['狀態'], '正常');
+});
+
+test('寄測試信給我：用真實特價、標示測試', () => {
+  const env = makeEnv({deals: {'162416': [D(), D({ch: 'o', p: 3239, b: 4099})], '5': [D({c: '5', n: '濾水壺', p: 899, b: 1099})]}, status: OK_STATUS});
+  env.ctx.sendTestEmail();
+  assert.strictEqual(env.mails.length, 1);
+  assert.strictEqual(env.mails[0].to, 'admin@site.com');
+  assert.ok(env.mails[0].subject.startsWith('[測試] '));
+  assert.ok(env.mails[0].htmlBody.includes('線上 $3,239，賣場便宜 $100'));
+});

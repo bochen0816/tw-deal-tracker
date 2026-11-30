@@ -285,3 +285,39 @@ def test_lookup_json_for_tracking(tmp_path):
     assert lk["777"][0] == "PDF 品名" and lk["777"][2] is None and "賣場特價中 $3,489" in lk["777"][3]  # 只在賣場的商品
     index = (out / "index.html").read_text(encoding="utf-8")
     assert 'id="track"' in index and 'id="notify-tpl"' in index and "__CODE__" in index
+
+
+def test_aeo_summary_jsonld_sitemap_robots(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW,
+                     store_items=[_store_item(start="2026-11-30", end="2026-12-20")])
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    import re
+    s = re.search(r'<p class="summary">(.*?)</p>', page).group(1)
+    assert s.startswith("截至 2026/11/26，好市多「") and "賣場售價 $3,489（會員護照特價，11/30 起至 12/20）" in s
+    assert "線上售價 $12,499（特價至 11/29）" in s
+    ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S).group(1))
+    prod = ld["@graph"][1]
+    assert prod["sku"] == "157668" and len(prod["offers"]) == 2
+    assert {o["price"] for o in prod["offers"]} == {12499, 3489}
+    assert ld["@graph"][0]["dateModified"] == "2026-11-26"
+    assert "<lastmod>2026-11-26</lastmod>" in (out / "sitemap.xml").read_text(encoding="utf-8")
+    robots = (out / "robots.txt").read_text(encoding="utf-8")
+    assert "User-agent: GPTBot\nAllow: /" in robots and "User-agent: ClaudeBot\nAllow: /" in robots
+
+
+def test_privacy_notice_has_required_items_and_consent(tmp_path):
+    """個資法第 8 條應告知事項：蒐集者、目的、類別、期間／地區／對象／方式、權利、不提供的影響。"""
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    priv = (out / "privacy.html").read_text(encoding="utf-8")
+    for h in ["一、誰蒐集你的資料", "二、蒐集的目的", "三、蒐集哪些資料", "四、使用的期間、地區、對象與方式",
+              "五、你的權利與行使方式", "六、不提供資料的影響"]:
+        assert h in priv, h
+    assert "立即刪除" in priv and "7 天" in priv and "台灣以外" in priv
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    assert 'class="consent"' in page and 'href="../privacy.html"' in page
+    index = (out / "index.html").read_text(encoding="utf-8")
+    assert 'href="privacy.html">隱私權與通知說明</a>處理你的 email' in index  # 首頁追蹤表單（樣板）

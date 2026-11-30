@@ -43,18 +43,46 @@ test('只通知 active 的訂閱，同一個特價只通知一次，一人合併
   assert.strictEqual(cheaper.updates.length, 1);
 });
 
-test('通知信內容：價格、連結、取消連結、防 HTML 注入', () => {
-  const evil = deal({n: '<script>alert(1)</script>咖啡機', wk: true});
-  const m = L.renderEmail([{code: '162416', deals: [evil, deal({ch: 'o', p: 3239, b: 4099, end: '2026-12-20'})]}],
-    {siteBase: 'https://site', token: 'tok-1', appUrl: 'https://app', senderName: '降價雷達'});
-  assert.ok(m.subject.startsWith('特價通知：'));
-  assert.ok(!m.html.includes('<script>'));
-  assert.ok(m.html.includes('賣場 $3,139（原價 $3,999，省 $860），到 12/20，平日限定'));
-  assert.ok(m.html.includes('線上 $3,239'));
-  assert.ok(m.html.includes('https://site/p/162416.html'));
-  assert.ok(m.html.includes('https://app?a=unsub&amp;t=tok-1&amp;c=162416'));
-  assert.ok(m.html.includes('a=unsuball') && m.text.includes('a=unsuball'));
-  assert.ok(m.html.includes('非好市多官方'));
+test('通知信：主旨寫價格、照片、比價、看價格紀錄按鈕、同類特價、取消連結、防注入', () => {
+  const store = deal({n: '<script>alert(1)</script>飛利浦 咖啡機', im: 'h1/a.webp', k: 'Televisions-Appliances'});
+  const online = deal({n: store.n, ch: 'o', p: 3239, b: 4099, end: '2026-12-20', im: 'h1/a.webp', k: 'Televisions-Appliances'});
+  const related = [{c: '1', n: 'BRITA 濾水壺', p: 899, b: 1099, im: 'h2/b.webp', pct: 18}];
+  const m = L.renderEmail([{code: '162416', deals: [store, online]}],
+    {siteBase: 'https://site', token: 'tok-1', appUrl: 'https://app', senderName: '降價雷達', related});
+  assert.ok(m.subject.includes('降到 $3,139（省 $860）'), m.subject);
+  assert.ok(!m.html.includes('<script>') && m.html.includes('&lt;script&gt;'));
+  assert.ok(m.html.includes('https://www.costco.com.tw/medias/sys_master/images/h1/a.webp'));
+  assert.ok(m.html.includes('賣場特價，省 $860（22%），到 12/20'));
+  assert.ok(m.html.includes('線上 $3,239，賣場便宜 $100'));
+  assert.ok(m.html.includes('看價格紀錄和比價') && m.html.includes('https://site/p/162416.html?ref=mail'));
+  assert.ok(m.html.includes('同類也在特價') && m.html.includes('BRITA 濾水壺') && m.html.includes('看今天全部特價'));
+  assert.ok(m.html.includes('https://app?a=unsub&amp;t=tok-1&amp;c=162416') && m.html.includes('a=unsuball'));
+  assert.ok(m.html.includes('非好市多官方') && m.html.includes('/privacy.html'));
+  assert.ok(m.text.includes('看價格紀錄和比價：https://site/p/162416.html?ref=mail'));
+  const multi = L.renderEmail([{code: '1', deals: [store]}, {code: '2', deals: [online]}], {siteBase: 's', token: 't', appUrl: 'a', senderName: 'x', test: true});
+  assert.ok(multi.subject.startsWith('[測試] ') && multi.subject.includes('等 2 件特價'));
+});
+
+test('比價句：賣場便宜、線上便宜、同價、只有一邊', () => {
+  assert.strictEqual(L.compareLine([deal({p: 100}), deal({ch: 'o', p: 120})]), '線上 $120，賣場便宜 $20');
+  assert.strictEqual(L.compareLine([deal({p: 130}), deal({ch: 'o', p: 120})]), '賣場 $130，線上便宜 $10');
+  assert.strictEqual(L.compareLine([deal({p: 120}), deal({ch: 'o', p: 120})]), '賣場與線上同價');
+  assert.strictEqual(L.compareLine([deal()]), '');
+});
+
+test('同類特價：同分類、不含自己追蹤的、折扣大的優先；同類不足就用全部', () => {
+  const D = (c, k, p, b) => [{c, n: 'n' + c, p, b, k, ch: 'o'}];
+  const deals = {'a': D('a', 'X', 50, 100), 'b': D('b', 'X', 90, 100), 'c': D('c', 'X', 70, 100), 'd': D('d', 'Y', 10, 100), 'me': D('me', 'X', 1, 100)};
+  const items = [{code: 'me', deals: deals.me}];
+  assert.deepStrictEqual(L.pickRelated(deals, items, 2).map(d => d.c), ['a', 'c']);
+  assert.deepStrictEqual(L.pickRelated(deals, items, 4).map(d => d.c), ['d', 'a', 'c', 'b']);  // 同類只有 3 件，改用全部
+});
+
+test('未確認超過 7 天的訂閱要刪除', () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  assert.ok(L.isStalePending('pending', '2026-12-01T00:00:00Z', now));
+  assert.ok(!L.isStalePending('pending', '2026-12-05T00:00:00Z', now));
+  assert.ok(!L.isStalePending('active', '2026-11-01T00:00:00Z', now));
 });
 
 test('即將開始的賣場特價寫出開始日', () => {
