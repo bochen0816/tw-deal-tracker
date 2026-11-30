@@ -143,6 +143,27 @@ def compute_store_deals(items: list[dict], state: dict, today: str) -> list[dict
     return deals
 
 
+def build_lookup(state: dict, deals: list[dict], today: str) -> dict[str, list]:
+    """首頁「追蹤想買的商品」查詢用：{編號: [名稱, 圖片路徑, 線上價格或 None, 目前特價說明或 ""]}"""
+    notes: dict[str, list[str]] = defaultdict(list)
+    for d in deals:
+        if d["ch"] == "s":
+            when = "賣場特價中" if d.get("st") == "now" else f"賣場 {d['sd'][5:].replace('-', '/')} 起特價"
+            notes[d["c"]].append(f"{when} {money(d['p'])}")
+        elif d.get("a"):
+            notes[d["c"]].append(f"線上特價中 {money(d['p'])}")
+        elif d.get("d"):
+            notes[d["c"]].append(f"線上最近降價 {money(d['p'])}")
+    out: dict[str, list] = {}
+    for code, r in state.items():
+        price = r.get("price") if r.get("last_seen") == today else None
+        out[code] = [r.get("name") or "", img_key(r.get("image")), price, "，".join(notes.get(code, []))]
+    for d in deals:
+        if d["c"] not in out:
+            out[d["c"]] = [d["n"], d.get("im") or "", None, "，".join(notes.get(d["c"], []))]
+    return out
+
+
 def deals_for_notify(deals: list[dict]) -> dict[str, list[dict]]:
     """給 Email 通知用的特價資料：{商品編號: [特價...]}，賣場與線上可能同時存在。"""
     out: dict[str, list[dict]] = defaultdict(list)
@@ -386,6 +407,23 @@ footer p{margin:0 0 6px;max-width:60em}
 table.changes{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
 table.changes td{padding:6px 0;border-top:1px solid var(--line)}
 table.changes td:last-child{text-align:right}
+.track{background:var(--tile);border-radius:20px;padding:32px clamp(20px,4vw,48px);margin:8px 0 0;text-align:center}
+.track h2{font-size:28px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+.track>p{color:var(--muted);margin:0 auto;max-width:34em;font-size:15px}
+.trackfind{display:flex;gap:8px;max-width:560px;margin:18px auto 0}
+.trackfind input{flex:1;font:16px var(--font);padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.trackfind button{font:15px var(--font);background:var(--ink);color:#fff;border:0;border-radius:980px;padding:11px 22px;cursor:pointer}
+.track .msg{font-size:14px;margin:10px 0 0}
+.track .msg.err{color:var(--sale)}
+#track-result{max-width:560px;margin:18px auto 0;text-align:left;background:#fff;border-radius:14px;padding:18px}
+.trackcard{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center}
+.trackcard.none-found{grid-template-columns:1fr}
+.trackcard .ph{border-radius:10px}
+.trackcard .ph img{width:80%;height:80%}
+.tname{font-weight:600;display:block;line-height:1.35}
+.tprice{font-size:15px;margin-top:2px}
+#track-result .notify{margin-top:16px;padding-top:14px}
+#track-result .notify h3{font-size:15px}
 .notify{margin-top:28px;border-top:1px solid var(--line);padding-top:20px}
 .notify h3{font-size:17px;font-weight:600;margin:0 0 4px}
 .notify form{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -435,7 +473,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <link rel="stylesheet" href="{root}style.css?v={CSS_VER}"></head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{esc(SITE_NAME)}</a>
-<nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
+<nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#track">追蹤商品</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
 <footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME)} 為暫定名稱。<a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
 </body></html>"""
@@ -631,6 +669,53 @@ def receipt_stats(deals: list[dict], store: list[dict], total: int) -> dict:
     }
 
 
+TRACK_JS = r"""
+{
+const $ = s => document.querySelector(s);
+const IMG = 'https://www.costco.com.tw/medias/sys_master/images/';
+const fmt = v => '$' + Math.round(v).toLocaleString('en-US');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let LOOKUP = null;
+function parseCode(s) {
+  s = (s || '').trim();
+  const m = s.match(/\/p\/(\d{3,9})(?:[/?#]|$)/);
+  if (m) return m[1];
+  const d = s.replace(/[\s#]/g, '');
+  return /^\d{3,9}$/.test(d) ? d : null;
+}
+function formFor(code, name) {
+  const tpl = document.getElementById('notify-tpl').innerHTML;
+  return tpl.split('__CODE__').join(esc(code)).split('__NAME__').join(esc(name));
+}
+$('#track-find').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('#track-msg'), box = $('#track-result');
+  const code = parseCode($('#track-q').value);
+  box.hidden = true; msg.className = 'msg';
+  if (!code) { msg.textContent = '請貼上好市多商品網址（網址裡有 /p/ 和一串數字），或輸入商品編號數字。'; msg.className = 'msg err'; return; }
+  msg.textContent = '查詢中…';
+  try { LOOKUP = LOOKUP || await fetch('lookup.json').then(r => r.json()); }
+  catch (err) { msg.textContent = '查詢失敗，請稍後再試。'; msg.className = 'msg err'; return; }
+  const hit = LOOKUP[code];
+  msg.textContent = '';
+  if (hit) {
+    const [name, img, price, deal] = hit;
+    box.innerHTML = `<div class="trackcard"><div class="ph">${img ? `<img src="${IMG}${esc(img)}" alt="">` : '<span class="none">沒有照片</span>'}</div>
+<div><p class="lbl">是這件嗎？商品編號 ${esc(code)}</p><a class="tname" href="p/${encodeURIComponent(code)}.html">${esc(name)}</a>
+<div class="tprice">${price != null ? '線上 ' + fmt(price) : '線上未公開價格'}</div>
+${deal ? `<p class="fine">${esc(deal)}。現在的特價不會再寄，下次特價或再降價才通知。</p>` : '<p class="fine">目前沒有特價，有特價時會通知你。</p>'}
+</div></div>` + formFor(code, name);
+  } else {
+    box.innerHTML = `<div class="trackcard none-found"><div><p class="lbl">商品編號 ${esc(code)}</p>
+<p>線上商品裡找不到這個編號，可能是只在賣場販售的商品，或編號輸入錯誤。</p>
+<p class="fine">仍可以訂閱：只要它出現在會員護照的賣場特價，一樣會通知你。請先確認編號沒有打錯。</p></div></div>` + formFor(code, '商品 ' + code);
+  }
+  box.hidden = false;
+});
+}
+"""
+
+
 def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> None:
     """deals 包含線上（ch=o）與賣場（ch=s）特價。"""
     date_show = meta.get("date_tw", "").replace("-", "/")
@@ -648,6 +733,17 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
     <li><b>{stats['promo']:,} 件</b><span>線上特價</span></li>
     <li><b>{stats['max_pct']:.0f}%</b><span>最高折扣</span></li>
   </ul>
+</section>
+
+<section class="track" id="track">
+  <h2>追蹤想買的商品</h2>
+  <p>貼上好市多官網的商品網址，或輸入賣場價格牌上的商品編號。下次特價或再降價時，寄信通知你。</p>
+  <form class="trackfind" id="track-find">
+    <input id="track-q" type="text" inputmode="url" autocomplete="off" placeholder="例如 162416，或貼上商品網址" aria-label="商品網址或編號">
+    <button type="submit">查詢</button>
+  </form>
+  <p class="msg" id="track-msg" role="status" aria-live="polite"></p>
+  <div id="track-result" hidden></div>
 </section>
 
 <section id="deals" class="tools">
@@ -697,6 +793,9 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
 <script type="application/json" id="deal-data">{safe_json(deals)}</script>
 <script type="application/json" id="cat-data">{safe_json(CAT_LABELS_ALL)}</script>
 <script>{INDEX_JS}</script>
+<script>{TRACK_JS}</script>
+<script>{NOTIFY_JS}</script>
+<template id="notify-tpl">{notify_form("__CODE__", "__NAME__", with_script=False)}</template>
 """
     desc = (f"好市多賣場特價 {n_store} 件、線上特價 {stats['promo']} 件，最高折 {stats['max_pct']:.0f}%。"
             "每天自動整理會員護照與線上購物優惠，標出省多少、還剩幾天，附價格紀錄。")
@@ -755,36 +854,35 @@ def _left_text(end: datetime | None, now: datetime) -> tuple[str, bool]:
 
 
 NOTIFY_JS = r"""
-{
-const f = document.getElementById('notify'), msg = document.getElementById('notify-msg');
-const URL_ = f.dataset.url;
-const show = (t, err) => { msg.textContent = t; msg.className = 'msg' + (err ? ' err' : ''); };
-f.addEventListener('submit', async e => {
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('form.notify-form');
+  if (!f) return;
   e.preventDefault();
+  const msg = f.parentElement.querySelector('.msg');
+  const show = (t, err) => { msg.textContent = t; msg.className = 'msg' + (err ? ' err' : ''); };
   const email = f.email.value.trim();
   if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) { show('Email 格式好像不對，再確認一下。', true); return; }
-  if (!URL_) { show('通知功能準備中，即將開放。', true); return; }
+  if (!f.dataset.url) { show('通知功能準備中，即將開放。', true); return; }
   const btn = f.querySelector('button'); btn.disabled = true;
   try {
-    await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    await fetch(f.dataset.url, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
       body: JSON.stringify({email, code: f.dataset.code, name: f.dataset.name})});
-    show('已送出。第一次使用的話，請到信箱點「確認訂閱」（沒看到請查垃圾郵件）。之後有特價就會寄信給你。');
+    show('已送出。第一次使用的話，請到信箱點「確認訂閱」（沒看到請查垃圾郵件）。下次特價或再降價時會寄信給你。');
     f.reset();
   } catch (err) {
     show('送出失敗，請稍後再試。', true);
   } finally { btn.disabled = false; }
 });
-}
 """
 
 
-def notify_form(code: str, name: str) -> str:
-    return (f'<section class="notify"><h3>有特價時通知我</h3>'
-            f'<p class="fine" style="margin:0">這件商品有特價或降價時寄信給你。不用註冊，每封信都能取消。</p>'
-            f'<form id="notify" data-url="{esc(SUBSCRIBE_URL)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
+def notify_form(code: str, name: str, with_script: bool = True) -> str:
+    form = (f'<form class="notify-form" data-url="{esc(SUBSCRIBE_URL)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
             f'<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="你的 email" aria-label="Email" required>'
-            f'<button type="submit">通知我</button></form><p class="msg" id="notify-msg" role="status" aria-live="polite"></p>'
-            f'<script>{NOTIFY_JS}</script></section>')
+            f'<button type="submit">通知我</button></form><p class="msg" role="status" aria-live="polite"></p>')
+    return (f'<section class="notify"><h3>下次特價或再降價時通知我</h3>'
+            f'<p class="fine" style="margin:0">輸入 email 就好，不用註冊。現在的特價不會再寄，只通知之後的新特價或再降價；每封信都能取消。</p>'
+            f'{form}{f"<script>{NOTIFY_JS}</script>" if with_script else ""}</section>')
 
 
 PRIVACY_BODY = """<div class="wrap legal">
@@ -942,6 +1040,8 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         f.write("</urlset>\n")
     with open(os.path.join(out, "robots.txt"), "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE}/sitemap.xml\n")
+    with open(os.path.join(out, "lookup.json"), "w", encoding="utf-8") as f:
+        json.dump(build_lookup(state, store + deals, today), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "deals.json"), "w", encoding="utf-8") as f:
         json.dump(deals_for_notify(store + deals), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "privacy.html"), "w", encoding="utf-8") as f:

@@ -100,7 +100,7 @@ def test_build_site_outputs_and_escaping(tmp_path):
     stats = build_site.build(state, hist, {"date_tw": "2026-11-26"}, str(out), now=NOW)
     assert stats == {"deals": 2, "store": 0, "products": 2, "listed": 2}
     index = (out / "index.html").read_text(encoding="utf-8")
-    assert index.count("</script>") == 3  # 只有本站自己的三個 script（特價資料、分類、程式）
+    assert index.count("</script>") == 5  # 只有本站自己的五個 script（特價資料、分類、清單、追蹤、通知）
     assert "<script>alert(1)" not in index
     assert "非官方" in index
     prod = (out / "p" / "999.html").read_text(encoding="utf-8")
@@ -257,7 +257,7 @@ def test_notify_form_and_deals_json(tmp_path):
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW,
                      store_items=[_store_item(start="2026-11-20", end="2026-12-20")])
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    assert 'id="notify"' in page and 'data-code="157668"' in page and "有特價時通知我" in page
+    assert 'class="notify-form"' in page and 'data-code="157668"' in page and "下次特價或再降價時通知我" in page
     deals = json.loads((out / "deals.json").read_text(encoding="utf-8"))
     chans = sorted(d["ch"] for d in deals["157668"])
     assert chans == ["o", "s"]  # 同一件商品賣場＋線上都有特價
@@ -272,3 +272,16 @@ def test_notify_form_and_deals_json(tmp_path):
 def test_notify_email_regex_not_double_escaped():
     """網頁上的 email 檢查：反斜線若被重複跳脫，正常 email 會全部被擋掉。"""
     assert r"/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/" in build_site.NOTIFY_JS
+
+
+def test_lookup_json_for_tracking(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW,
+                     store_items=[_store_item(codes=["777"], start="2026-11-20", end="2026-12-20")])
+    lk = json.loads((out / "lookup.json").read_text(encoding="utf-8"))
+    name, img, price, note = lk["157668"]
+    assert name == RAW["name"] and price == 12499.0 and "線上特價中" in note
+    assert lk["777"][0] == "PDF 品名" and lk["777"][2] is None and "賣場特價中 $3,489" in lk["777"][3]  # 只在賣場的商品
+    index = (out / "index.html").read_text(encoding="utf-8")
+    assert 'id="track"' in index and 'id="notify-tpl"' in index and "__CODE__" in index

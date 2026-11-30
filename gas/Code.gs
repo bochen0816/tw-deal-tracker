@@ -68,6 +68,21 @@ function findEmail_(sh, email) {
   return null;
 }
 
+/** 特價資料（快取 30 分鐘，避免每次訂閱都下載）。讀不到時當作沒有特價。 */
+function dealsCached_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('deals');
+  if (hit) return JSON.parse(hit);
+  try {
+    var res = UrlFetchApp.fetch(cfg_().dealsUrl, {muteHttpExceptions: true});
+    if (res.getResponseCode() !== 200) return {};
+    var txt = res.getContentText();
+    if (txt.length < 95000) cache.put('deals', txt, 1800);  // 快取單筆上限約 100KB
+    return JSON.parse(txt);
+  } catch (err) {
+    return {};
+  }
+}
+
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -98,10 +113,13 @@ function doPost(e) {
     }
     if (!found && mine >= MAX_SUBS_PER_EMAIL) return json_({ok: false, error: 'too_many'});
     var status = rec.confirmed ? 'active' : 'pending';
+    var key = currentKey(dealsCached_(), code);  // 現在的特價不寄，只通知之後的
     if (found) {
-      ss.getRange(found, 3, 1, 2).setValues([[name, status]]);
+      var prev = rows[found - 1][3];
+      if (prev === 'removed') ss.getRange(found, 3, 1, 4).setValues([[name, status, rows[found - 1][4], key]]);
+      else ss.getRange(found, 3, 1, 2).setValues([[name, status]]);
     } else {
-      ss.appendRow([email, code, name, status, now.toISOString(), '']);
+      ss.appendRow([email, code, name, status, now.toISOString(), key]);
     }
     if (!rec.confirmed && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime())) {
       sendConfirm_(email, rec.token, name);

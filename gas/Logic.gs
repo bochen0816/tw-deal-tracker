@@ -33,6 +33,12 @@ function dealKey(list) {
   return list.map(function (d) { return d.ch + ':' + d.p + ':' + (d.end || ''); }).sort().join('|');
 }
 
+/** 訂閱當下的特價（若有）：記成「已通知」，之後只通知新特價或再降價。 */
+function currentKey(dealsByCode, code) {
+  var list = dealsByCode && dealsByCode[code];
+  return list && list.length ? dealKey(list) : '';
+}
+
 /** 可以再寄確認信嗎？（避免被拿來對別人信箱狂寄） */
 function canResendConfirm(lastSentIso, nowMs) {
   if (!lastSentIso) return true;
@@ -102,6 +108,6 @@ function renderEmail(items, opts) {
 
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
-    canResendConfirm: canResendConfirm, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine,
+    canResendConfirm: canResendConfirm, currentKey: currentKey, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }

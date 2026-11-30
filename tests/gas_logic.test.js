@@ -60,3 +60,13 @@ test('通知信內容：價格、連結、取消連結、防 HTML 注入', () =>
 test('即將開始的賣場特價寫出開始日', () => {
   assert.ok(L.dealLine(deal({st: 'next', sd: '2026-12-21', end: '2027-01-10'})).includes('12/21 開始'));
 });
+
+test('訂閱當下已在特價：記下目前的特價，不會馬上寄；之後再降價才寄', () => {
+  const now = {'162416': [deal()]};
+  const key = L.currentKey(now, '162416');
+  assert.ok(key);
+  assert.strictEqual(L.currentKey(now, '999'), '');
+  const sub = {row: 2, email: 'a@x.com', code: '162416', status: 'active', lastKey: key};
+  assert.strictEqual(L.pickNotifications([sub], now).updates.length, 0);
+  assert.strictEqual(L.pickNotifications([sub], {'162416': [deal({p: 2999})]}).updates.length, 1);
+});
