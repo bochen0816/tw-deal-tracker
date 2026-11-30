@@ -4,7 +4,7 @@ name: site
 # 改畫面、改文字時使用。
 on:
   push:
-    branches: [main, preview]
+    branches: [main]   # 預覽版：推到 preview 分支後，手動執行本流程（只有 main 能發布）
     paths:
       - "src/build_site.py"
       - "src/mvm.py"
