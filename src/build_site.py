@@ -526,7 +526,12 @@ function pageNums(cur, total) {
   if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach(n => keep.add(n));
   const nums = [...keep].filter(n => n >= 1 && n <= total).sort((a, b) => a - b);
   const out = [];
-  nums.forEach((n, i) => { if (i && n - nums[i - 1] > 1) out.push('…'); out.push(n); });
+  nums.forEach((n, i) => {
+    const gap = i ? n - nums[i - 1] : 1;
+    if (gap === 2) out.push(n - 1);  // 只隔一頁就直接顯示，不用「…」
+    else if (gap > 2) out.push('…');
+    out.push(n);
+  });
   return out;
 }
 function pagerHTML(cur, total) {
