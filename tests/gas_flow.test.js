@@ -86,7 +86,13 @@ test('訂閱 → 確認信 → 確認 → 新特價寄一次 → 不重複寄 �
   assert.ok(subs[2][5] && subs[1][5] === '');
   // 確認
   const token = env.sheets.emails.rows[1][1];
-  assert.strictEqual(get(env, 'confirm', token).title, '訂閱完成');
+  const done = get(env, 'confirm', token);
+  assert.strictEqual(done.title, '訂閱完成');
+  // 確認頁直接顯示追蹤清單（可取消），確認信附「管理我的追蹤」
+  assert.ok(done.html.includes('目前追蹤的商品') && done.html.includes('a=unsub&') && done.html.includes('a=unsuball&'));
+  assert.ok(!done.html.includes('（尚未確認）'));
+  assert.ok(env.mails[0].htmlBody.includes('a=manage&') && env.mails[0].body.includes('a=manage&'));
+  assert.strictEqual(get(env, 'manage', token).title, '你的追蹤清單');
   assert.ok(env.sheets.subs.rows.slice(1).every(r => r[3] === 'active'));
   // 162416 開始特價；999 是訂閱時就在的特價 → 只寄 162416
   env.setDeals({'162416': [D()], '999': [D({c: '999'})]});

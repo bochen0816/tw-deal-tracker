@@ -150,15 +150,18 @@ function doPost(e) {
 function sendConfirm_(email, token, name) {
   var c = cfg_();
   var link = c.appUrl + '?a=confirm&t=' + encodeURIComponent(token);
+  var manage = c.appUrl + '?a=manage&t=' + encodeURIComponent(token);
   MailApp.sendEmail({
     to: email, name: c.senderName,
     subject: '請確認特價通知（' + (name || '好市多商品') + '）',
     body: '有人用這個信箱在「' + c.senderName + '」訂閱了好市多商品的特價通知：' + name +
-      '\n\n確認訂閱請開啟：' + link + '\n\n如果不是你本人，請忽略這封信；7 天內沒有確認，這筆資料會自動刪除。',
+      '\n\n確認訂閱請開啟：' + link + '\n\n之後要查看或取消追蹤：' + manage +
+      '\n\n如果不是你本人，請忽略這封信；7 天內沒有確認，這筆資料會自動刪除。',
     htmlBody: '<div style="font-family:-apple-system,BlinkMacSystemFont,\'PingFang TC\',\'Noto Sans TC\',sans-serif;max-width:520px;color:#1d1d1f">' +
       '<p>有人用這個信箱在「' + escapeHtml(c.senderName) + '」訂閱了好市多商品的特價通知：</p>' +
       '<p style="font-weight:600">' + escapeHtml(name) + '</p>' +
       '<p><a href="' + escapeHtml(link) + '" style="display:inline-block;background:#0071e3;color:#fff;padding:10px 22px;border-radius:980px;text-decoration:none">確認訂閱</a></p>' +
+      '<p style="font-size:14px">之後要查看或取消追蹤：<a href="' + escapeHtml(manage) + '" style="color:#0066cc">管理我的追蹤</a>（請保留這封信）</p>' +
       '<p style="font-size:13px;color:#6e6e73">如果不是你本人，請忽略這封信；7 天內沒有確認，這筆資料會自動刪除。' +
       '<a href="' + escapeHtml(c.siteBase + '/privacy.html') + '" style="color:#0066cc">隱私權說明</a></p></div>',
   });
@@ -188,8 +191,10 @@ function doGet(e) {
 
     if (a === 'confirm') {
       es.getRange(rec.row, 3).setValue(true);
-      for (var j = 1; j < rows.length; j++) if (rows[j][0] === rec.email && rows[j][3] === 'pending') ss.getRange(j + 1, 4).setValue('active');
-      return page_('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。每封信都可以取消。</p>');
+      for (var j = 1; j < rows.length; j++) if (rows[j][0] === rec.email && rows[j][3] === 'pending') { ss.getRange(j + 1, 4).setValue('active'); rows[j][3] = 'active'; }
+      return page_('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。</p>' +
+        manageHtml_(rec, token, rows) +
+        '<p style="font-size:13px;color:#6e6e73">之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>');
     }
     if (a === 'unsub') {
       var code = String(e.parameter.c || '');
@@ -203,17 +208,23 @@ function doGet(e) {
       es.deleteRow(rec.row);
       return page_('已取消全部通知', '<p>不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。</p>');
     }
+    return page_('你的追蹤清單', manageHtml_(rec, token, rows));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 追蹤清單（每件可取消）＋取消全部。 */
+function manageHtml_(rec, token, rows) {
     var c = cfg_(), list = rows.filter(function (r, idx) { return idx > 0 && r[0] === rec.email; });
     var items = list.map(function (r) {
       return '<li style="margin:10px 0"><a href="' + escapeHtml(c.siteBase + '/p/' + r[1] + '.html') + '" target="_top" style="color:#1d1d1f">' + escapeHtml(r[2] || r[1]) + '</a>' +
         (r[3] === 'pending' ? '（尚未確認）' : '') +
         '　<a href="' + escapeHtml(c.appUrl + '?a=unsub&t=' + encodeURIComponent(token) + '&c=' + encodeURIComponent(r[1])) + '" target="_top" style="color:#0066cc">取消</a></li>';
     }).join('');
-    return page_('你的追蹤清單', (items ? '<ul style="padding-left:1.2em">' + items + '</ul>' : '<p>目前沒有追蹤任何商品。</p>') +
-      '<p><a href="' + escapeHtml(c.appUrl + '?a=unsuball&t=' + encodeURIComponent(token)) + '" target="_top" style="color:#d70015">取消全部並刪除我的資料</a></p>');
-  } finally {
-    lock.releaseLock();
-  }
+    return '<h2 style="font-size:17px;margin:24px 0 4px">目前追蹤的商品</h2>' +
+      (items ? '<ul style="padding-left:1.2em">' + items + '</ul>' : '<p>目前沒有追蹤任何商品。</p>') +
+      '<p><a href="' + escapeHtml(c.appUrl + '?a=unsuball&t=' + encodeURIComponent(token)) + '" target="_top" style="color:#d70015">取消全部並刪除我的資料</a></p>';
 }
 
 /** 刪除未確認超過 7 天的訂閱與信箱（資料最小化）。 */
