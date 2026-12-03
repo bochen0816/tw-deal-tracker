@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import sys
+from urllib.parse import quote
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -355,7 +356,7 @@ def img_key(url: str | None) -> str:
     return ""
 
 
-FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@900&family=Noto+Sans+TC:wght@400;500;600&display=swap"
+FONTS = "https://fonts.googleapis.com/css2?family=Nunito:wght@800&family=Noto+Sans+TC:wght@400;500;600&display=swap"
 
 CSS = """
 /* VOICE  安靜、俐落，像蘋果官網與精品電商：商品照片是主角，文字退後。
@@ -378,10 +379,11 @@ a{color:inherit;text-decoration:none}
 /* 頂端列 */
 .nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:48px}
-.brand{display:inline-flex;align-items:baseline;gap:10px;color:#1f241f;text-decoration:none}
-.brand .en{font-family:'Inter','Helvetica Neue',Arial,sans-serif;font-weight:900;font-size:22px;letter-spacing:-.055em;line-height:1}
-.brand .dot{display:inline-block;width:.2em;height:.2em;background:#8a9b57;margin-left:.06em}
-.brand .zh{font-size:13px;font-weight:600;letter-spacing:.3em;color:#1f241f}
+.brand{display:inline-flex;align-items:center;gap:8px;color:#2b2b26;text-decoration:none}
+.brand .mark{width:26px;height:26px;flex:none;display:block}
+.brand .en{font-family:'Nunito','Helvetica Neue',Arial,sans-serif;font-weight:800;font-size:22px;letter-spacing:-.02em;line-height:1}
+.brand .dot{display:inline-block;width:.24em;height:.24em;border-radius:50%;background:#86965b;margin-left:.05em}
+.brand .zh{font-size:13px;font-weight:600;letter-spacing:.25em;color:#2b2b26;padding-left:8px;border-left:1px solid #c7cfae;line-height:1}
 .nav nav a{font-size:13px;color:var(--muted);margin-left:24px}
 .nav nav a:hover{color:var(--ink)}
 
@@ -548,12 +550,20 @@ SEARCH_ICON = ('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7
                'stroke-width="1.6" stroke-linecap="round"/></svg>')
 
 
+MARK_SVG = ('<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#86965b"/>'
+            '<rect x="10" y="9" width="4" height="14" rx="2" fill="#fff"/><rect x="18" y="9" width="4" height="14" rx="2" fill="#fff"/></svg>')
+
+
+FAVICON = "data:image/svg+xml," + quote(MARK_SVG.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ', 1))
+
+
 def brand_mark() -> str:
-    """標誌：粗體小寫英文名＋橄欖綠方點，旁邊小字中文名。"""
+    """標誌：橄欖綠圓角方塊＋暫停符號、圓體小寫 waitbuy＋綠色圓點，旁邊小字中文名。"""
+    mark = MARK_SVG.replace("<svg ", "<svg class='mark' ", 1)
     if SITE_NAME_EN:
-        return (f"<span class='en'>{esc(SITE_NAME_EN)}<i class='dot' aria-hidden='true'></i></span>"
+        return (f"{mark}<span class='en'>{esc(SITE_NAME_EN)}<i class='dot'></i></span>"
                 f"<span class='zh'>{esc(SITE_NAME)}</span>")
-    return esc(SITE_NAME)
+    return f"{mark}<span class='en'>{esc(SITE_NAME)}</span>"
 
 
 def head_extras() -> str:
@@ -573,7 +583,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
-<link rel="canonical" href="{esc(canonical)}">{'<meta name="robots" content="noindex,nofollow">' if PREVIEW else ''}
+<link rel="canonical" href="{esc(canonical)}">\n<link rel="icon" href="{FAVICON}">{'<meta name="robots" content="noindex,nofollow">' if PREVIEW else ''}
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{FONTS}">
