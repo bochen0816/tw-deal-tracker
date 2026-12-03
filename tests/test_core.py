@@ -321,3 +321,46 @@ def test_privacy_notice_has_required_items_and_consent(tmp_path):
     assert 'class="consent"' in page and 'href="../privacy.html"' in page
     index = (out / "index.html").read_text(encoding="utf-8")
     assert 'href="privacy.html">隱私權與通知說明</a>處理你的 email' in index  # 首頁追蹤表單（樣板）
+
+
+def test_ga_and_search_console_only_when_configured(tmp_path, monkeypatch):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "a"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert "googletagmanager" not in page and "google-site-verification" not in page
+    assert "不使用追蹤 Cookie" in (out / "privacy.html").read_text(encoding="utf-8")
+    assert not (out / "CNAME").exists()  # 預設網址是 github.io，不寫 CNAME
+    monkeypatch.setattr(build_site, "GA_ID", "G-TEST123")
+    monkeypatch.setattr(build_site, "GSC_VERIFY", "abc")
+    monkeypatch.setattr(build_site, "SITE_BASE", "https://example.tw")
+    out = tmp_path / "b"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "gtag/js?id=G-TEST123" in page and 'name="google-site-verification" content="abc"' in page
+    priv = (out / "privacy.html").read_text(encoding="utf-8")
+    assert "網站流量統計" in priv and "gaoptout" in priv and "不使用追蹤 Cookie" not in priv
+    assert (out / "CNAME").read_text() == "example.tw\n"
+    assert "https://example.tw/p/157668.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
+    monkeypatch.setattr(build_site, "GA_ID", "G-1');alert(1)//")  # 格式不對就不輸出
+    assert "googletagmanager" not in build_site.head_extras()
+
+
+def test_store_history_box(tmp_path):
+    csvp = tmp_path / "h.csv"
+    csvp.write_text(
+        "first_seen,codes,name,channel,online_also,original,discount,price,start,end,weekday_only,source\n"
+        "2026-11-30,157668 157669,x,store,,3989,500,3489,2026-11-30,2026-12-20,,s\n"
+        "2026-11-30,157668,x,store,,3989,300,3689,2026-10-26,2026-11-20,1,s\n"
+        "2026-11-30,157668,x,store,,3989,300,3689,2026-10-26,2026-11-20,1,s\n", encoding="utf-8")
+    h = build_site.load_store_history(str(csvp))
+    assert [r["p"] for r in h["157668"]] == [3489, 3689] and "157669" in h
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, store_hist=h)
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "賣場特價紀錄" in page and "2026/11/30–12/20（即將開始）" in page and "2026/10/26–11/20" in page
+    assert "平日限定" in page and "資料來源：好市多會員護照" in page and "資料來源：好市多官網（線上購物）" in page
+    out2 = tmp_path / "s2"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
+    assert "還沒上過會員護照的賣場特價" in (out2 / "p" / "157668.html").read_text(encoding="utf-8")

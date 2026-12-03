@@ -2,5 +2,8 @@
   "site_name": "降價雷達",
   "name_is_tentative": true,
   "contact_email": "",
-  "subscribe_url": ""
+  "subscribe_url": "",
+  "site_url": "",
+  "ga_id": "",
+  "search_console_verification": ""
 }

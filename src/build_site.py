@@ -12,6 +12,7 @@ import html
 import json
 import math
 import os
+import re
 import shutil
 import sys
 from collections import defaultdict
@@ -19,7 +20,6 @@ from datetime import datetime, timedelta, timezone
 
 TW = timezone(timedelta(hours=8))
 PREVIEW = bool(os.environ.get("PREVIEW"))  # 預覽版：不給搜尋引擎收錄、頁面上方標示
-SITE_BASE = os.environ.get("SITE_BASE", "https://bochen0816.github.io/tw-deal-tracker").rstrip("/")
 RECENT_DAYS = 7
 
 
@@ -38,6 +38,12 @@ SUBSCRIBE_URL = os.environ.get("SUBSCRIBE_URL", CONFIG.get("subscribe_url", ""))
 SITE_NAME = os.environ.get("SITE_NAME", CONFIG.get("site_name") or "降價雷達")
 NAME_TENTATIVE = bool(CONFIG.get("name_is_tentative", True))
 CONTACT_EMAIL = CONFIG.get("contact_email", "")
+DEFAULT_BASE = "https://bochen0816.github.io/tw-deal-tracker"
+# 網站網址：換成自己的網域時，改 config.json 的 site_url
+SITE_BASE = (os.environ.get("SITE_BASE") or CONFIG.get("site_url") or DEFAULT_BASE).rstrip("/")
+# 正式上線時才填；預覽版一律不載入，避免測試流量混進統計
+GA_ID = "" if PREVIEW else (CONFIG.get("ga_id") or "").strip()
+GSC_VERIFY = "" if PREVIEW else (CONFIG.get("search_console_verification") or "").strip()
 
 DISCLAIMER = (
     "本站為個人製作的非官方網站，與好市多（Costco）無任何關係。"
@@ -207,6 +213,50 @@ def deals_for_notify(deals: list[dict]) -> dict[str, list[dict]]:
                             "st": d.get("st", "now"), "sd": d.get("sd", ""), "end": end, "wk": bool(d.get("wk")),
                             "im": d.get("im") or "", "k": d.get("k") or "other"})
     return dict(out)
+
+
+def load_store_history(path: str) -> dict[str, list[dict]]:
+    """data/store_history.csv → {商品編號: [每一期的特價, 新的在前]}。"""
+    out: dict[str, list[dict]] = defaultdict(list)
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                rec = {"sd": row["start"], "ed": row["end"], "p": float(row["price"]),
+                       "b": float(row["original"]) if row.get("original") else None,
+                       "a": float(row["discount"]) if row.get("discount") else None,
+                       "ch": row.get("channel") or "", "wk": row.get("weekday_only") == "1"}
+            except (KeyError, ValueError):
+                continue
+            for c in (row.get("codes") or "").split():
+                out[c].append(rec)
+    for c in out:
+        seen, uniq = set(), []
+        for r in sorted(out[c], key=lambda r: (r["sd"], r["ed"]), reverse=True):
+            k = (r["sd"], r["ed"], r["p"], r["ch"])
+            if k not in seen:
+                seen.add(k); uniq.append(r)
+        out[c] = uniq
+    return dict(out)
+
+
+def store_history_box(rows: list[dict], today: str) -> str:
+    rows = [r for r in rows if r["ch"] == "store"]
+    if not rows:
+        body = "<p class='fine'>本站開始記錄以來，這件還沒上過會員護照的賣場特價。</p>"
+    else:
+        trs = ""
+        for r in rows[:12]:
+            when = f"{r['sd'].replace('-', '/')}–{_md(r['ed'])}" if r["sd"] else f"至 {_md(r['ed'])}"
+            tag = "（進行中）" if r["sd"] and r["sd"] <= today <= r["ed"] else ("（即將開始）" if r["sd"] > today else "")
+            off = f"，省 {money(r['a'])}" if r.get("a") else ""
+            wk = "，平日限定" if r["wk"] else ""
+            trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
+        body = f"<table class='changes'>{trs}</table>"
+    return (f"<div class='chartbox'><h3>賣場特價紀錄</h3>{body}"
+            "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
+            "本站從 2026/11/30 開始保存。</p></div>")
 
 
 def load_history(path: str) -> dict[str, list[tuple[str, float]]]:
@@ -428,6 +478,7 @@ footer p{margin:0 0 6px;max-width:60em}
 .verdict ul{margin:0;padding-left:1.1em;color:var(--ink);font-size:15px}
 .verdict li{margin:4px 0}
 .chartbox{background:var(--tile);border-radius:18px;padding:20px}
+.hists{display:grid;gap:16px;align-content:start}
 .chartbox h3{font-size:15px;font-weight:600;margin:0 0 6px}
 .chart{width:100%;height:auto;display:block}
 .chart .line{fill:none;stroke:var(--ink);stroke-width:2}
@@ -491,6 +542,17 @@ SEARCH_ICON = ('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7
                'stroke-width="1.6" stroke-linecap="round"/></svg>')
 
 
+def head_extras() -> str:
+    out = ""
+    if GSC_VERIFY:
+        out += f'\n<meta name="google-site-verification" content="{esc(GSC_VERIFY)}">'
+    if GA_ID and re.fullmatch(r"G-[A-Z0-9]+", GA_ID):
+        out += (f'\n<script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>'
+                f"<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments)}}"
+                f"gtag('js',new Date());gtag('config','{GA_ID}');</script>")
+    return out
+
+
 def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
     return f"""<!doctype html>
 <html lang="zh-Hant-TW"><head><meta charset="utf-8">
@@ -501,7 +563,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{FONTS}">
-<link rel="stylesheet" href="{root}style.css?v={CSS_VER}"></head>
+<link rel="stylesheet" href="{root}style.css?v={CSS_VER}">{head_extras()}</head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{esc(SITE_NAME)}</a>
 <nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#track">追蹤商品</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
@@ -805,7 +867,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
   <div class="three">
     <div><h3>每天自動檢查</h3><p>每天清晨檢查好市多官網的會員護照，和線上購物 {stats['total']:,} 件商品的價格。資料日期 {esc(date_show)}。</p></div>
     <div><h3>挑出特價與降價</h3><p>把正在特價、或比之前便宜的商品挑出來，標出省多少、還剩幾天。</p></div>
-    <div><h3>看值不值得買</h3><p>每件商品都有價格紀錄，賣場價和線上價並排比較，再到官網下單。</p></div>
+    <div><h3>看值不值得買</h3><p>線上價格每天記錄，賣場特價每一期都保存，兩邊分開看，再到官網下單。</p></div>
   </div>
 </div></section>
 
@@ -817,7 +879,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
   <details><summary>價格準嗎？</summary><p>每天清晨更新一次，白天官網若調整價格，這裡要到隔天才會反映。實際價格和活動條件以好市多官網為準。</p></details>
   <details><summary>為什麼有些商品找不到？</summary><p>賣場商品只收錄會員護照上的優惠品項；線上商品只收錄不用登入就看得到價格的。賣場平常的價格、需要登入才看得到的價格，這裡都沒有。</p></details>
   <details><summary>怎麼收到特價通知？</summary><p>在商品頁輸入 email，按「通知我」，第一次會收到確認信。之後這件商品有特價或降價就會寄信給你，同一個特價只通知一次。不用註冊，每封信都能取消。</p></details>
-  <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄價格，之後每天累積。記錄越久，越能看出現在的價格是高還是低。</p></details>
+  <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
 </div>
@@ -921,6 +983,14 @@ def notify_form(code: str, name: str, with_script: bool = True, root: str = "../
 
 def privacy_body() -> str:
     """依個資法第 8 條應告知事項撰寫：蒐集者、目的、類別、期間／地區／對象／方式、權利、不提供的影響。"""
+    cookie_note = ("網站使用 Google Analytics 統計瀏覽情形，詳見下方「網站流量統計」。" if GA_ID
+                   else "網站本身不使用追蹤 Cookie。")
+    ga_section = ("" if not GA_ID else
+                  "<h2>網站流量統計</h2><p>本站使用 Google Analytics 了解網站的使用情形（例如瀏覽了哪些頁面、從哪裡連進來），"
+                  "它會用 Cookie 記錄匿名的瀏覽資料，不會取得你的姓名或 email，也不會和特價通知的資料連結。"
+                  "資料由 Google 處理，可能存放在台灣以外。你可以在瀏覽器封鎖 Cookie，或安裝 "
+                  "<a href=\"https://tools.google.com/dlpage/gaoptout\" rel=\"noopener\">Google Analytics 停用外掛程式</a> 拒絕統計，"
+                  "不影響網站使用。</p>")
     contact = (f'寄信到 <a href="mailto:{esc(CONTACT_EMAIL)}">{esc(CONTACT_EMAIL)}</a>，或' if CONTACT_EMAIL else "")
     return f"""<div class="wrap legal">
 <h1>隱私權與通知說明</h1>
@@ -931,7 +1001,7 @@ def privacy_body() -> str:
 <p>寄送你追蹤商品的特價通知，以及第一次訂閱的確認信。不會用來寄廣告，也不會用在其他目的。</p>
 <h2>三、蒐集哪些資料</h2>
 <ul><li>你填寫的 email。</li><li>你追蹤的商品編號與名稱、訂閱狀態、訂閱時間。</li></ul>
-<p>不需要註冊，不蒐集姓名、電話、地址或付款資料。網站本身不使用追蹤 Cookie。</p>
+<p>不需要註冊，不蒐集姓名、電話、地址或付款資料。{cookie_note}</p>
 <h2>四、使用的期間、地區、對象與方式</h2>
 <ul><li>期間：從訂閱開始，到你取消為止。取消全部通知時，你的 email 會立即刪除；送出後 7 天內沒有確認的訂閱，會自動刪除。</li>
 <li>地區：資料存放在 Google 的雲端服務（Google 試算表），伺服器可能位於台灣以外。</li>
@@ -943,6 +1013,7 @@ def privacy_body() -> str:
 <li>其他請求請{contact or "直接"}回覆任一封通知信，我們會盡快處理。</li></ul>
 <h2>六、不提供資料的影響</h2>
 <p>是否提供 email 由你自由決定。不提供只是收不到特價通知，網站其他功能都可以照常使用。</p>
+{ga_section}
 <h2>資料來源</h2>
 <p>商品、價格與照片來自好市多官網公開資訊與會員護照；實際價格、庫存與活動條件以好市多官網與賣場現場為準。</p>
 </div>"""
@@ -1010,7 +1081,8 @@ def product_jsonld(code: str, r: dict, today: str, now: datetime, store_deal: di
 
 
 def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str, now: datetime,
-                  out_dir: str, related: list[dict], store_deal: dict | None = None) -> None:
+                  out_dir: str, related: list[dict], store_deal: dict | None = None,
+                  store_hist: list[dict] | None = None) -> None:
     price, base = r.get("price"), r.get("base_price")
     end = parse_utc(r.get("promo_end"))
     promo_active = bool(r.get("promo_amount")) and (end is None or end > now)
@@ -1060,8 +1132,9 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 </div>
 <section class="verdict">
   <div><h2>現在買划算嗎？</h2><p class="say">{esc(say)}</p><ul>{pts}</ul></div>
+  <div class="hists">{store_history_box(store_hist or [], today)}
   <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
-    <p class="fine">價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>
+    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div></div>
 </section>
 {rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""
     desc = f"{r.get('name')} 目前 {money(price)}。{say}。附每日價格紀錄。"
@@ -1094,7 +1167,7 @@ def _static_card(d: dict, now: datetime) -> str:
 
 
 def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None = None,
-          store_items: list[dict] | None = None) -> dict:
+          store_items: list[dict] | None = None, store_hist: dict | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     today = meta["date_tw"]
     if os.path.exists(out):
@@ -1121,7 +1194,8 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
     for code, r in state.items():
         k = category_key(r.get("url"))
         related = [d for d in by_cat.get(k, []) if d["c"] != code][:4]
-        build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code))
+        build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code),
+                      (store_hist or {}).get(code, []))
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today)] + [
@@ -1132,6 +1206,10 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         f.write("</urlset>\n")
     with open(os.path.join(out, "robots.txt"), "w", encoding="utf-8") as f:
         f.write(ROBOTS_TXT.format(sitemap=f"{SITE_BASE}/sitemap.xml"))
+    host = re.sub(r"^https?://", "", SITE_BASE).split("/")[0]
+    if not PREVIEW and not host.endswith("github.io"):
+        with open(os.path.join(out, "CNAME"), "w", encoding="utf-8") as f:
+            f.write(host + "\n")
     with open(os.path.join(out, "lookup.json"), "w", encoding="utf-8") as f:
         json.dump(build_lookup(state, store + deals, today), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "deals.json"), "w", encoding="utf-8") as f:
@@ -1156,7 +1234,8 @@ def main() -> int:
     if os.path.exists("data/store_deals.json"):
         with open("data/store_deals.json", encoding="utf-8") as f:
             store_items = json.load(f).get("items", [])
-    stats = build(state, load_history("data/history.csv"), meta, "site", store_items=store_items)
+    stats = build(state, load_history("data/history.csv"), meta, "site", store_items=store_items,
+                  store_hist=load_store_history("data/store_history.csv"))
     print(json.dumps(stats, ensure_ascii=False))
     return 0
 

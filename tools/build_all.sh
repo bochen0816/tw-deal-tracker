@@ -7,7 +7,8 @@ python src/build_site.py
 if git fetch -q --depth=1 origin preview 2>/dev/null; then
   rm -rf /tmp/pv && git worktree add -q --detach /tmp/pv FETCH_HEAD
   rm -rf /tmp/pv/data && cp -r data /tmp/pv/data
-  (cd /tmp/pv && PREVIEW=1 SITE_BASE="${SITE_BASE:-https://bochen0816.github.io/tw-deal-tracker}/preview" python src/build_site.py)
+  BASE=$(python -c "import json;print((json.load(open('config.json')).get('site_url') or 'https://bochen0816.github.io/tw-deal-tracker').rstrip('/'))")
+  (cd /tmp/pv && PREVIEW=1 SITE_BASE="${SITE_BASE:-$BASE}/preview" python src/build_site.py)
   mv /tmp/pv/site site/preview
   git worktree remove --force /tmp/pv
   echo "已產生預覽版 site/preview/"
