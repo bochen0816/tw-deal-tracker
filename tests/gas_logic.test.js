@@ -48,7 +48,7 @@ test('通知信：主旨寫價格、照片、比價、看價格紀錄按鈕、�
   const online = deal({n: store.n, ch: 'o', p: 3239, b: 4099, end: '2026-12-20', im: 'h1/a.webp', k: 'Televisions-Appliances'});
   const related = [{c: '1', n: 'BRITA 濾水壺', p: 899, b: 1099, im: 'h2/b.webp', pct: 18}];
   const m = L.renderEmail([{code: '162416', deals: [store, online]}],
-    {siteBase: 'https://site', token: 'tok-1', appUrl: 'https://app', senderName: '降價雷達', related});
+    {siteBase: 'https://site', token: 'tok-1', appUrl: 'https://app', senderName: '先別買', related});
   assert.ok(m.subject.includes('降到 $3,139（省 $860）'), m.subject);
   assert.ok(!m.html.includes('<script>') && m.html.includes('&lt;script&gt;'));
   assert.ok(m.html.includes('https://www.costco.com.tw/medias/sys_master/images/h1/a.webp'));

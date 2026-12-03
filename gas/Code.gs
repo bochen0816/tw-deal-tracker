@@ -24,7 +24,7 @@ function cfg_() {
     siteBase: site,
     dealsUrl: p.getProperty('DEALS_URL') || site + '/deals.json',
     statusUrl: p.getProperty('STATUS_URL') || site + '/status.json',
-    senderName: p.getProperty('SENDER_NAME') || '降價雷達',
+    senderName: p.getProperty('SENDER_NAME') || '先別買',
     adminEmail: p.getProperty('ADMIN_EMAIL') || Session.getEffectiveUser().getEmail(),
     appUrl: ScriptApp.getService().getUrl() || '',
   };
