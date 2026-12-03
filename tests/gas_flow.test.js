@@ -30,6 +30,9 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
     deleteRow(r) { this.rows.splice(r - 1, 1); },
     clear() { this.rows = []; },
     setColumnWidth() {},
+    getProtections() { return (this.prot || []).map(p => ({remove: () => { this.prot = this.prot.filter(x => x !== p); }})); },
+    protect() { const p = {}; (this.prot = this.prot || []).push(p);
+      return {setDescription(d) { p.desc = d; return this; }, setWarningOnly(w) { p.warn = w; return this; }}; },
   };
   const book = {
     getSheetByName: n => sheets[n] || null,
@@ -45,7 +48,7 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
   }
   const ctx = {
     Date: FakeDate, JSON, Math, String, Object, Array, Error, encodeURIComponent, isNaN, parseInt,
-    SpreadsheetApp: {getActiveSpreadsheet: () => book, getUi: () => { throw new Error('no ui'); }},
+    SpreadsheetApp: {getActiveSpreadsheet: () => book, getUi: () => { throw new Error('no ui'); }, ProtectionType: {SHEET: 'SHEET'}},
     MailApp: {sendEmail: m => { quota--; mails.push(m); }, getRemainingDailyQuota: () => quota},
     UrlFetchApp: {fetch: url => ({
       getResponseCode: () => 200,
@@ -205,4 +208,15 @@ test('管理我的追蹤：寄管理連結；沒訂閱的信箱不寄、回應�
   assert.deepStrictEqual(ask('nobody@x.com'), {ok: true}); // 沒訂閱：不寄、回應一樣
   assert.strictEqual(env.mails.length, 1);
   assert.strictEqual(env.sheets.emails.rows.length, 2);   // 不會因為查詢而建立新信箱
+});
+
+test('分頁保護：三個分頁都是「修改前警告」，重複執行不疊加', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'me@x.com', '162416');
+  env.ctx.checkNow();
+  env.ctx.protectSheets(); env.ctx.protectSheets();
+  for (const n of ['subs', 'emails', '狀態']) {
+    assert.strictEqual(env.sheets[n].prot.length, 1, n);
+    assert.strictEqual(env.sheets[n].prot[0].warn, true, n);
+  }
 });

@@ -60,7 +60,21 @@ function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'daily') ScriptApp.deleteTrigger(t); });
   // 網站每天台灣時間約 04:17 開始更新、05:00 前完成；06 點檢查並寄信
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
+  protectSheets();
   checkNow();
+}
+
+/**
+ * 三個分頁加上「修改前先警告」：手動修改時會先跳確認視窗，避免誤改。
+ * 只是警告，不影響程式寫入，也不影響篩選、排序與篩選器檢視畫面。重複執行不會疊加。
+ */
+function protectSheets() {
+  [SHEET_SUBS, SHEET_EMAILS, SHEET_STATUS].forEach(function (name) {
+    var sh = book_().getSheetByName(name);
+    if (!sh) return;
+    sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
+    sh.protect().setDescription('通知後台資料：程式自動維護，請勿手動修改').setWarningOnly(true);
+  });
 }
 
 /** 試算表選單 */
