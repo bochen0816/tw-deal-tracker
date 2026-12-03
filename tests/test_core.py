@@ -398,3 +398,22 @@ def test_notify_help_page(tmp_path):
     assert 'href="notify.html#manage"' in idx and "沒收到確認信怎麼辦" in idx
     assert "notify.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
     assert "notify.html#manage" in (out / "privacy.html").read_text(encoding="utf-8")
+
+
+def test_community_reports(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    reps = [{"id": "1", "c": "157668", "p": 1999, "store": "內湖店", "t": "2026-11-25",
+             "url": "https://www.threads.com/@x/post/1?a=<b>"},
+            {"id": "2", "c": "999999", "p": 10, "store": None, "t": "2026-11-25", "url": "https://t/2"}]  # 不在清單：略過
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps)
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友回報（僅供參考）" in page and "$1,999" in page and "11/25" in page and "內湖店" in page
+    assert "rel='nofollow noopener'" in page and "<b>\"" not in page and "&lt;b&gt;" in page
+    assert "以賣場現場為準" in page
+    idx = (out / "index.html").read_text(encoding="utf-8")
+    assert "網友最近回報" in idx and "p/157668.html" in idx and "999999" not in idx
+    out2 = tmp_path / "s2"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
+    assert "網友回報" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友最近回報" not in (out2 / "index.html").read_text(encoding="utf-8")

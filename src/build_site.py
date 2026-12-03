@@ -244,6 +244,38 @@ def load_store_history(path: str) -> dict[str, list[dict]]:
     return dict(out)
 
 
+def load_community(path: str) -> list[dict]:
+    """data/community.json（src/threads.py 產生）→ 網友回報清單；沒有檔案就是空的。"""
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [r for r in json.load(f).get("items", []) if r.get("c") and r.get("url") and r.get("p")]
+    except (ValueError, OSError):
+        return []
+
+
+COMMUNITY_NOTE = ("來源：Threads 網友公開分享，本站沒有查證，僅供參考；實際價格、庫存與活動以賣場現場為準。"
+                  "只列出 7 天內的回報，不會因此寄送通知。")
+
+
+def _report_line(r: dict, name: str | None = None, root: str = "../") -> str:
+    when = (r.get("t") or "")[5:].replace("-", "/")
+    store = f"・{esc(r['store'])}" if r.get("store") else ""
+    item = (f"<a href='{root}p/{esc(r['c'])}.html'>{esc(name)}</a> " if name else "")
+    return (f"<li>{item}<b>{money(r['p'])}</b><span class='fine'> {esc(when)}{store}</span>"
+            f" <a class='src' href='{esc(r['url'])}' rel='nofollow noopener' target='_blank'>看原文 ›</a></li>")
+
+
+def community_box(reports: list[dict]) -> str:
+    """商品頁：網友回報（僅供參考）。沒有回報就不顯示。"""
+    if not reports:
+        return ""
+    lis = "".join(_report_line(r) for r in reports[:6])
+    return (f"<div class='chartbox community'><h3>網友回報（僅供參考）</h3><ul>{lis}</ul>"
+            f"<p class='fine'>{COMMUNITY_NOTE}</p></div>")
+
+
 def store_history_box(rows: list[dict], today: str) -> str:
     rows = [r for r in rows if r["ch"] == "store"]
     if not rows:
@@ -490,6 +522,10 @@ footer p{margin:0 0 6px;max-width:60em}
 .verdict li{margin:4px 0}
 .chartbox{background:var(--tile);border-radius:18px;padding:20px}
 .hists{display:grid;gap:16px;align-content:start}
+.community{background:#f2f2ef}.community ul,.community-home ul{list-style:none;padding:0;margin:8px 0}
+.community li,.community-home li{padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:15px}
+.community li b,.community-home li b{margin-right:6px}.community .src,.community-home .src{font-size:13px;white-space:nowrap}
+.community-home{max-width:720px;margin:56px auto 0}.community-home h2{font-size:28px;margin:0 0 4px}
 .chartbox h3{font-size:15px;font-weight:600;margin:0 0 6px}
 .chart{width:100%;height:auto;display:block}
 .chart .line{fill:none;stroke:var(--ink);stroke-width:2}
@@ -836,7 +872,16 @@ ${deal ? `<p class="fine">${esc(deal)}。現在的特價不會再寄，下次特
 """
 
 
-def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> None:
+def community_section(recent: list[dict]) -> str:
+    """首頁：網友最近回報（和官方特價清單分開）。沒有回報就不顯示。"""
+    if not recent:
+        return ""
+    lis = "".join(_report_line(r, r["n"], root="") for r in recent[:12])
+    return (f"<div class='wrap'><section class='community-home' id='community'><h2>網友最近回報</h2>"
+            f"<p class='fine'>{COMMUNITY_NOTE}</p><ul>{lis}</ul></section></div>")
+
+
+def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recent: list[dict] | None = None) -> None:
     """deals 包含線上（ch=o）與賣場（ch=s）特價。"""
     date_show = meta.get("date_tw", "").replace("-", "/")
     n_store = stats["store_now"] or stats["store_next"]
@@ -891,6 +936,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
 <nav class="pager" id="pager" aria-label="分頁"></nav>
 </div>
 
+{community_section(recent or [])}
 <section class="band" id="how"><div class="wrap">
   <h2>怎麼用</h2>
   <div class="three">
@@ -910,6 +956,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
   <details><summary>怎麼收到特價通知？</summary><p>在商品頁或上面「追蹤想買的商品」輸入 email，按「通知我」，第一次要到信箱按「確認訂閱」。之後有新特價或再降價就寄信給你，訂閱當下已經在特價的不另外寄，同一個特價只通知一次，一天最多一封。<a href="notify.html">完整說明</a></p></details>
   <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
   <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
+  <details><summary>「網友回報」是什麼？準嗎？</summary><p>是 Threads 上網友公開分享的賣場現場價格，本站只收錄有寫清楚商品編號和價格的貼文，列出價格、分店、日期和原文連結。本站沒有查證，可能已經賣完或結束，僅供參考，實際以賣場現場為準。回報只保留 7 天，也不會因此寄送通知。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
@@ -1117,6 +1164,7 @@ def privacy_body() -> str:
 {ga_section}
 <h2>資料來源</h2>
 <p>商品、價格與照片來自好市多官網公開資訊與會員護照；實際價格、庫存與活動條件以好市多官網與賣場現場為準。</p>
+<p>「網友回報」來自 Threads 上的公開貼文，透過 Threads 官方 API 取得。本站只保存商品編號、價格、分店名稱、貼文日期與原文連結，不保存發文者帳號、貼文全文或照片，7 天後自動刪除。若你是原文作者，不希望被列出，請依上方方式聯絡，我們會移除。</p>
 </div>"""
 
 
@@ -1183,7 +1231,7 @@ def product_jsonld(code: str, r: dict, today: str, now: datetime, store_deal: di
 
 def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str, now: datetime,
                   out_dir: str, related: list[dict], store_deal: dict | None = None,
-                  store_hist: list[dict] | None = None) -> None:
+                  store_hist: list[dict] | None = None, reports: list[dict] | None = None) -> None:
     price, base = r.get("price"), r.get("base_price")
     end = parse_utc(r.get("promo_end"))
     promo_active = bool(r.get("promo_amount")) and (end is None or end > now)
@@ -1239,7 +1287,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 </div>
 <section class="verdict">
   <div><h2>現在買划算嗎？</h2><p class="say">{esc(say)}</p><ul>{pts}</ul></div>
-  <div class="hists">{store_history_box(shist, today)}
+  <div class="hists">{community_box(reports or [])}{store_history_box(shist, today)}
   <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
     <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div></div>
 </section>
@@ -1274,7 +1322,8 @@ def _static_card(d: dict, now: datetime) -> str:
 
 
 def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None = None,
-          store_items: list[dict] | None = None, store_hist: dict | None = None) -> dict:
+          store_items: list[dict] | None = None, store_hist: dict | None = None,
+          community: list[dict] | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     today = meta["date_tw"]
     if os.path.exists(out):
@@ -1297,12 +1346,17 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
                                       "low": False, "k": category_key(r.get("url")), "im": img_key(r.get("image"))}
             listed.append({k: d.get(k) for k in ("c", "n", "p", "b", "a", "ap", "e", "pp", "d", "dc", "low", "k", "im")})
     stats = receipt_stats(deals, store, meta.get("unique_count") or len(state))
-    build_index(store + deals, meta, out, stats)
+    reports_by_code: dict[str, list[dict]] = defaultdict(list)
+    for rep_ in community or []:
+        if rep_["c"] in state:
+            reports_by_code[rep_["c"]].append(rep_)
+    recent = [dict(r_, n=state[r_["c"]].get("name") or r_["c"]) for r_ in (community or []) if r_["c"] in state]
+    build_index(store + deals, meta, out, stats, recent)
     for code, r in state.items():
         k = category_key(r.get("url"))
         related = [d for d in by_cat.get(k, []) if d["c"] != code][:4]
         build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code),
-                      (store_hist or {}).get(code, []))
+                      (store_hist or {}).get(code, []), reports_by_code.get(code, []))
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today)] + [
@@ -1345,7 +1399,8 @@ def main() -> int:
         with open("data/store_deals.json", encoding="utf-8") as f:
             store_items = json.load(f).get("items", [])
     stats = build(state, load_history("data/history.csv"), meta, "site", store_items=store_items,
-                  store_hist=load_store_history("data/store_history.csv"))
+                  store_hist=load_store_history("data/store_history.csv"),
+                  community=load_community("data/community.json"))
     print(json.dumps(stats, ensure_ascii=False))
     return 0
 
