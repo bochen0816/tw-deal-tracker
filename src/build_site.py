@@ -355,7 +355,7 @@ def img_key(url: str | None) -> str:
     return ""
 
 
-FONTS = "https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&display=swap"
+FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@900&family=Noto+Sans+TC:wght@400;500;600&display=swap"
 
 CSS = """
 /* VOICE  安靜、俐落，像蘋果官網與精品電商：商品照片是主角，文字退後。
@@ -378,9 +378,10 @@ a{color:inherit;text-decoration:none}
 /* 頂端列 */
 .nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:48px}
-.brand{font-weight:600;font-size:17px;display:inline-flex;align-items:baseline;gap:8px}
-.brand .en{font-weight:700;letter-spacing:-.01em}.brand .bb{color:var(--sale)}
-.brand .zh{font-size:13px;font-weight:500;color:var(--muted)}
+.brand{display:inline-flex;align-items:baseline;gap:10px;color:#1f241f;text-decoration:none}
+.brand .en{font-family:'Inter','Helvetica Neue',Arial,sans-serif;font-weight:900;font-size:22px;letter-spacing:-.055em;line-height:1}
+.brand .dot{display:inline-block;width:.2em;height:.2em;background:#8a9b57;margin-left:.06em}
+.brand .zh{font-size:13px;font-weight:600;letter-spacing:.3em;color:#1f241f}
 .nav nav a{font-size:13px;color:var(--muted);margin-left:24px}
 .nav nav a:hover{color:var(--ink)}
 
@@ -449,7 +450,7 @@ a{color:inherit;text-decoration:none}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
 .three h3{font-size:19px;font-weight:600;margin:0 0 6px}
 .three p{margin:0;color:var(--muted);font-size:15px}
-.track>p.tagline{color:var(--sale);font-weight:600;margin:0 auto 6px}
+.track>p.tagline{color:var(--muted);letter-spacing:.12em;margin:0 auto 8px}
 .faq{max-width:720px;margin:64px auto 0}
 .faq h2{font-size:32px;font-weight:600;letter-spacing:-.02em;margin:0 0 16px;text-align:center}
 .faq details{border-bottom:1px solid var(--line);padding:16px 0}
@@ -548,12 +549,10 @@ SEARCH_ICON = ('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7
 
 
 def brand_mark() -> str:
-    """WaitBuy 的 Buy 用特價紅；沒有英文名時只顯示中文名。"""
-    if SITE_NAME_EN.endswith("Buy") and len(SITE_NAME_EN) > 3:
-        en = f"{esc(SITE_NAME_EN[:-3])}<span class='bb'>Buy</span>"
-        return f"<span class='en'>{en}</span><span class='zh'>{esc(SITE_NAME)}</span>"
+    """標誌：粗體小寫英文名＋橄欖綠方點，旁邊小字中文名。"""
     if SITE_NAME_EN:
-        return f"<span class='en'>{esc(SITE_NAME_EN)}</span><span class='zh'>{esc(SITE_NAME)}</span>"
+        return (f"<span class='en'>{esc(SITE_NAME_EN)}<i class='dot' aria-hidden='true'></i></span>"
+                f"<span class='zh'>{esc(SITE_NAME)}</span>")
     return esc(SITE_NAME)
 
 

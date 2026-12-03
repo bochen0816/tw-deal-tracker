@@ -383,4 +383,4 @@ def test_store_history_uses_corrected_amount(tmp_path):
 def test_brand_mark_class_not_reused():
     """標誌的 Buy 不能用到既有的 .buy（官網購買按鈕）樣式。"""
     mark = build_site.brand_mark()
-    assert "class='buy'" not in mark and 'class="buy"' not in mark
+    assert "class='buy'" not in mark and "waitbuy" in mark and "class='dot'" in mark

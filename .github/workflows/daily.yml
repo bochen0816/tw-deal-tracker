@@ -26,6 +26,8 @@ jobs:
       - run: pip install requests pytest pdfplumber
       - name: 自動測試
         run: python -m pytest -q tests
+      - name: 自動測試（通知後台）
+        run: node --test tests/gas_logic.test.js tests/gas_flow.test.js
       - name: 抓取價格
         run: python src/scraper.py data/snapshot.json
       - name: 更新價格歷史
