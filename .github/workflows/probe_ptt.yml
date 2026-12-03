@@ -1,0 +1,19 @@
+name: probe-ptt
+
+# 只在預覽分支、探測程式有改動時執行；只印統計數字，不發布、不寫入任何資料
+on:
+  push:
+    branches: [preview]
+    paths: [tools/probe_ptt.py]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python tools/probe_ptt.py
