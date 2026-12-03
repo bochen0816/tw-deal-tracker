@@ -452,6 +452,9 @@ a{color:inherit;text-decoration:none}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
 .three h3{font-size:19px;font-weight:600;margin:0 0 6px}
 .three p{margin:0;color:var(--muted);font-size:15px}
+.tracklinks{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;font-size:14px;margin-top:10px}
+.legal ol{padding-left:1.3em}.legal ol li{margin:8px 0}
+.notify.manage{margin:12px 0 16px}
 .track>p.tagline{color:var(--muted);letter-spacing:.12em;margin:0 auto 8px}
 .faq{max-width:720px;margin:64px auto 0}
 .faq h2{font-size:32px;font-weight:600;letter-spacing:-.02em;margin:0 0 16px;text-align:center}
@@ -592,7 +595,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{brand_mark()}</a>
 <nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#track">追蹤商品</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
-<footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
+<footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}notify.html" style="color:var(--link);margin-left:8px">特價通知怎麼用</a><a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
 </body></html>"""
 
 
@@ -862,6 +865,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
   </form>
   <p class="msg" id="track-msg" role="status" aria-live="polite"></p>
   <div id="track-result" hidden></div>
+  <p class="tracklinks"><a href="notify.html">通知怎麼用</a><a href="notify.html#manage">查看或取消我的追蹤</a></p>
 </section>
 
 <section id="deals" class="tools">
@@ -903,7 +907,9 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
   <details><summary>賣場特價的資料從哪裡來？</summary><p>來自好市多官網公布的會員護照（會員皮夾）優惠，列出的是官方標示的賣場售價與優惠期間。各賣場的庫存、實際售價以現場為準；標示「平日限定」的商品，週六日不適用。</p></details>
   <details><summary>價格準嗎？</summary><p>每天清晨更新一次，白天官網若調整價格，這裡要到隔天才會反映。實際價格和活動條件以好市多官網為準。</p></details>
   <details><summary>為什麼有些商品找不到？</summary><p>賣場商品只收錄會員護照上的優惠品項；線上商品只收錄不用登入就看得到價格的。賣場平常的價格、需要登入才看得到的價格，這裡都沒有。</p></details>
-  <details><summary>怎麼收到特價通知？</summary><p>在商品頁輸入 email，按「通知我」，第一次會收到確認信。之後這件商品有特價或降價就會寄信給你，同一個特價只通知一次。不用註冊，每封信都能取消。</p></details>
+  <details><summary>怎麼收到特價通知？</summary><p>在商品頁或上面「追蹤想買的商品」輸入 email，按「通知我」，第一次要到信箱按「確認訂閱」。之後有新特價或再降價就寄信給你，訂閱當下已經在特價的不另外寄，同一個特價只通知一次，一天最多一封。<a href="notify.html">完整說明</a></p></details>
+  <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
+  <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
@@ -998,12 +1004,81 @@ def notify_form(code: str, name: str, with_script: bool = True, root: str = "../
     form = (f'<form class="notify-form" data-url="{esc(SUBSCRIBE_URL)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
             f'<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="你的 email" aria-label="Email" required>'
             f'<button type="submit">通知我</button></form>'
-            f'<p class="consent">送出即表示你同意依<a href="{{ROOT}}privacy.html">隱私權與通知說明</a>處理你的 email。</p>'
+            f'<p class="consent">送出即表示你同意依<a href="{{ROOT}}privacy.html">隱私權與通知說明</a>處理你的 email。<a href="{{ROOT}}notify.html">通知怎麼用</a></p>'
             f'<p class="msg" role="status" aria-live="polite"></p>')
     form = form.replace("{ROOT}", root)
     return (f'<section class="notify"><h3>下次特價或再降價時通知我</h3>'
             f'<p class="fine" style="margin:0">輸入 email 就好，不用註冊。現在的特價不會再寄，只通知之後的新特價或再降價；每封信都能取消。</p>'
             f'{form}{f"<script>{NOTIFY_JS}</script>" if with_script else ""}</section>')
+
+
+MANAGE_JS = r"""
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('form.manage-form');
+  if (!f) return;
+  e.preventDefault();
+  const msg = f.parentElement.querySelector('.msg');
+  const show = (t, err) => { msg.textContent = t; msg.className = 'msg' + (err ? ' err' : ''); };
+  const email = f.email.value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email)) { show('Email 格式好像不對，再確認一下。', true); return; }
+  if (!f.dataset.url) { show('通知功能準備中，即將開放。', true); return; }
+  const btn = f.querySelector('button'); btn.disabled = true;
+  try {
+    await fetch(f.dataset.url, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({a: 'manage', email})});
+    show('已送出。如果這個 email 有追蹤商品，幾分鐘內會收到「你的特價追蹤清單」，裡面有查看與取消的連結（沒看到請查垃圾郵件）。');
+    f.reset();
+  } catch (err) {
+    show('送出失敗，請稍後再試。', true);
+  } finally { btn.disabled = false; }
+});
+"""
+
+
+def notify_help_body() -> str:
+    """特價通知的使用說明＋「管理我的追蹤」表單。"""
+    return f"""<div class="wrap legal">
+<h1>特價通知怎麼用</h1>
+<p>不用註冊。留下 email，你追蹤的好市多商品有新特價或再降價時，寄信通知你。</p>
+
+<h2>訂閱步驟</h2>
+<ol>
+<li><b>選商品</b>：在商品頁按「通知我」上方的欄位，或在<a href="index.html#track">首頁「追蹤想買的商品」</a>貼上好市多官網的商品網址、輸入賣場價格牌上的商品編號。</li>
+<li><b>輸入 email，按「通知我」</b>。</li>
+<li><b>到信箱按「確認訂閱」</b>：只有第一次需要。沒收到請查「垃圾郵件」或「促銷內容」，找到後按「這不是垃圾郵件」，之後的通知比較不會被擋。7 天內沒確認，資料會自動刪除。</li>
+<li><b>等通知</b>：確認後就完成了。同一個 email 之後再追蹤其他商品，不用再確認。</li>
+</ol>
+
+<h2>會收到什麼信</h2>
+<ul>
+<li>只通知<b>之後</b>的新特價或再降價。訂閱當下已經在特價的，不會另外寄信。</li>
+<li>同一個特價只通知一次；特價結束後再特價，或特價中又降價，才會再寄。</li>
+<li>一天最多一封，好幾件商品同一天特價時合併成一封，每天早上寄出。</li>
+<li>信裡有特價價格、賣場和線上比價、特價到哪天，以及價格紀錄的連結。不會寄廣告。</li>
+</ul>
+
+<h2 id="manage">查看或取消追蹤</h2>
+<ul>
+<li><b>通知信下方</b>：「不再追蹤這件」「管理追蹤清單」「取消全部通知」，按下就生效。</li>
+<li><b>確認信</b>：裡面的「管理我的追蹤」可以看到目前追蹤的所有商品，每件都能取消。</li>
+<li><b>找不到信</b>：在下面輸入 email，我們把管理連結寄到這個信箱。為了保護隱私，追蹤清單只會寄到信箱，不會直接顯示在網頁上。</li>
+</ul>
+<section class="notify manage">
+<form class="manage-form" data-url="{esc(SUBSCRIBE_URL)}" novalidate>
+<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="訂閱時用的 email" aria-label="Email" required>
+<button type="submit">寄管理連結給我</button></form>
+<p class="msg" role="status" aria-live="polite"></p>
+</section>
+<p>選「取消全部」會刪除你的 email 和所有追蹤資料，之後不會再收到任何信。</p>
+
+<h2>其他</h2>
+<ul>
+<li>一個 email 最多追蹤 50 件商品。</li>
+<li>價格每天清晨更新一次；實際價格、庫存與活動條件以好市多官網和賣場現場為準。</li>
+<li>資料怎麼處理，請看<a href="privacy.html">隱私權與通知說明</a>。</li>
+</ul>
+</div>
+<script>{MANAGE_JS}</script>"""
 
 
 def privacy_body() -> str:
@@ -1034,7 +1109,8 @@ def privacy_body() -> str:
 <li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
 <h2>五、你的權利與行使方式</h2>
 <p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
-<ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效。</li>
+<ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>
+<li>找不到信時，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，管理連結會寄到你的信箱。</li>
 <li>其他請求請{contact or "直接"}回覆任一封通知信，我們會盡快處理。</li></ul>
 <h2>六、不提供資料的影響</h2>
 <p>是否提供 email 由你自由決定。不提供只是收不到特價通知，網站其他功能都可以照常使用。</p>
@@ -1229,7 +1305,7 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
                       (store_hist or {}).get(code, []))
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
-    urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today)] + [
+    urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today)] + [
         (f"{SITE_BASE}/p/{c}.html", state[c].get("last_seen") or today) for c in sorted(state)]
     with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
@@ -1250,6 +1326,9 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
     with open(os.path.join(out, "privacy.html"), "w", encoding="utf-8") as f:
         f.write(page(f"隱私權與通知說明｜{SITE_NAME}", privacy_body(), "本站如何處理特價通知的 email。",
                      f"{SITE_BASE}/privacy.html", ""))
+    with open(os.path.join(out, "notify.html"), "w", encoding="utf-8") as f:
+        f.write(page(f"特價通知怎麼用｜{SITE_NAME}", notify_help_body(),
+                     "好市多特價 email 通知：怎麼訂閱、會收到什麼信、怎麼查看或取消追蹤。", f"{SITE_BASE}/notify.html", ""))
     with open(os.path.join(out, "style.css"), "w", encoding="utf-8") as f:
         f.write(CSS)
     open(os.path.join(out, ".nojekyll"), "w").close()

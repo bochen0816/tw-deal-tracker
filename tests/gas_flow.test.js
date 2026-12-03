@@ -175,3 +175,21 @@ test('額度分配：通知最多 70 封、保留 30 封；沒寄到的隔天補
   env.ctx.daily();
   assert.strictEqual(env.mails.filter(m => m.to.startsWith('u')).length, 10);
 });
+
+test('管理我的追蹤：寄管理連結；沒訂閱的信箱不寄、回應一樣；10 分鐘內不重寄', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'me@x.com', '162416');
+  const token = env.sheets.emails.rows[1][1];
+  get(env, 'confirm', token);
+  env.mails.length = 0;
+  const ask = email => env.ctx.doPost({postData: {contents: JSON.stringify({a: 'manage', email})}});
+  env.tick(11 * 60e3);
+  assert.deepStrictEqual(ask('me@x.com'), {ok: true});
+  assert.strictEqual(env.mails.length, 1);
+  assert.ok(env.mails[0].subject.startsWith('你的特價追蹤清單') && env.mails[0].htmlBody.includes('a=manage&'));
+  assert.ok(env.mails[0].htmlBody.includes('162416') || env.mails[0].htmlBody.includes('商品'));
+  assert.deepStrictEqual(ask('me@x.com'), {ok: true});   // 10 分鐘內：不重寄
+  assert.deepStrictEqual(ask('nobody@x.com'), {ok: true}); // 沒訂閱：不寄、回應一樣
+  assert.strictEqual(env.mails.length, 1);
+  assert.strictEqual(env.sheets.emails.rows.length, 2);   // 不會因為查詢而建立新信箱
+});

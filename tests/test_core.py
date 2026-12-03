@@ -384,3 +384,17 @@ def test_brand_mark_class_not_reused():
     """標誌的 Buy 不能用到既有的 .buy（官網購買按鈕）樣式。"""
     mark = build_site.brand_mark()
     assert "class='buy'" not in mark and "waitbuy" in mark and "class='dot'" in mark
+
+
+def test_notify_help_page(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    page = (out / "notify.html").read_text(encoding="utf-8")
+    for s in ["訂閱步驟", "確認訂閱", "垃圾郵件", "會收到什麼信", "一天最多一封", 'id="manage"', "manage-form", "取消全部"]:
+        assert s in page, s
+    assert page.count("<script>") == 1 and "a: 'manage'" in page
+    idx = (out / "index.html").read_text(encoding="utf-8")
+    assert 'href="notify.html#manage"' in idx and "沒收到確認信怎麼辦" in idx
+    assert "notify.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
+    assert "notify.html#manage" in (out / "privacy.html").read_text(encoding="utf-8")
