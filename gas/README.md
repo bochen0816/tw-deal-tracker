@@ -11,6 +11,16 @@
 - `node --test tests/gas_logic.test.js tests/gas_flow.test.js`
 - `gas_flow` 用模擬的試算表／Gmail 跑完整流程：訂閱、確認、通知、不重複寄、取消、刪除、清理、警示、測試信
 
+## 目前部署（2026-12-03 完成）
+- 帳號：waitbuy.tw@gmail.com
+- 試算表：「先別買 通知後台」（分頁 subs／emails／狀態），Apps Script 專案「先別買 通知後台」綁定在這份試算表
+- 程式：Logic.gs 與 Code.gs 合併貼在同一個檔案「程式碼.gs」（先 Logic 後 Code）；appsscript.json 已顯示並貼上
+- 網頁應用程式網址：已填入網站 config.json 的 subscribe_url
+- 指令碼屬性：未設定，全部用程式預設值（網站網址、寄件人「先別買」、警示信寄到 waitbuy.tw@gmail.com）
+- 每天 06:00 排程：已由 setup 建立
+- **注意**：Chrome 同時登入多個 Google 帳號時，Apps Script 編輯器會「找不到網頁」。改程式前請只登入 waitbuy.tw@gmail.com
+- 更新程式：貼上新程式 → 儲存 → 部署 → 管理部署作業 → 編輯 → 版本選「新版本」→ 部署（網址不變）
+
 ## 部署（用網站專用 Gmail，只需做一次）
 1. 用網站專用 Gmail 建立一份 Google 試算表，命名「通知後台」
 2. 試算表 → 擴充功能 → Apps Script（這樣程式會綁定在這份試算表上，才有「通知後台」選單）
