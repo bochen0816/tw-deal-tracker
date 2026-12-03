@@ -378,3 +378,9 @@ def test_store_history_uses_corrected_amount(tmp_path):
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
     box = page.split("賣場特價紀錄")[1]
     assert build_site.money(deal["p"]) in box and build_site.money(deal["p"] + 10) not in box
+
+
+def test_brand_mark_class_not_reused():
+    """標誌的 Buy 不能用到既有的 .buy（官網購買按鈕）樣式。"""
+    mark = build_site.brand_mark()
+    assert "class='buy'" not in mark and 'class="buy"' not in mark

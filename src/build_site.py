@@ -379,7 +379,7 @@ a{color:inherit;text-decoration:none}
 .nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:48px}
 .brand{font-weight:600;font-size:17px;display:inline-flex;align-items:baseline;gap:8px}
-.brand .en{font-weight:700;letter-spacing:-.01em}.brand .buy{color:var(--sale)}
+.brand .en{font-weight:700;letter-spacing:-.01em}.brand .bb{color:var(--sale)}
 .brand .zh{font-size:13px;font-weight:500;color:var(--muted)}
 .nav nav a{font-size:13px;color:var(--muted);margin-left:24px}
 .nav nav a:hover{color:var(--ink)}
@@ -550,7 +550,7 @@ SEARCH_ICON = ('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7
 def brand_mark() -> str:
     """WaitBuy 的 Buy 用特價紅；沒有英文名時只顯示中文名。"""
     if SITE_NAME_EN.endswith("Buy") and len(SITE_NAME_EN) > 3:
-        en = f"{esc(SITE_NAME_EN[:-3])}<span class='buy'>Buy</span>"
+        en = f"{esc(SITE_NAME_EN[:-3])}<span class='bb'>Buy</span>"
         return f"<span class='en'>{en}</span><span class='zh'>{esc(SITE_NAME)}</span>"
     if SITE_NAME_EN:
         return f"<span class='en'>{esc(SITE_NAME_EN)}</span><span class='zh'>{esc(SITE_NAME)}</span>"
