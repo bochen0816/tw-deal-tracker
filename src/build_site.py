@@ -1102,6 +1102,12 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
                          f"到 {_md(store_deal['ed'])}。")
         say = "賣場特價中" if store_deal["st"] == "now" else f"賣場 {_md(store_deal['sd'])} 起特價"
     pts = "".join(f"<li>{esc(p)}</li>" for p in points)
+    # 賣場特價紀錄：與上方同一期的，採用相同的校正後金額（PDF 與官網線上折扣不同時以官網為準）
+    shist = [dict(h) for h in (store_hist or [])]
+    if store_deal:
+        for h in shist:
+            if h["sd"] == store_deal["sd"] and h["ed"] == store_deal["ed"] and h["ch"] == "store":
+                h["p"], h["a"] = store_deal["p"], store_deal["a"]
     changes = sorted(hist, reverse=True)[:8]
     table = ""
     if len(changes) > 1:
@@ -1132,7 +1138,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 </div>
 <section class="verdict">
   <div><h2>現在買划算嗎？</h2><p class="say">{esc(say)}</p><ul>{pts}</ul></div>
-  <div class="hists">{store_history_box(store_hist or [], today)}
+  <div class="hists">{store_history_box(shist, today)}
   <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
     <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div></div>
 </section>

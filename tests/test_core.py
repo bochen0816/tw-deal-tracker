@@ -364,3 +364,17 @@ def test_store_history_box(tmp_path):
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
     assert "還沒上過會員護照的賣場特價" in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+
+
+def test_store_history_uses_corrected_amount(tmp_path):
+    """同一期在紀錄裡也要用校正後的金額，避免同一頁出現兩個價格。"""
+    item = _store_item(start="2026-11-26", end="2026-12-20")
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    deal = build_site.compute_store_deals([item], state, "2026-11-26")[0]
+    hist = {"157668": [{"sd": "2026-11-26", "ed": "2026-12-20", "p": deal["p"] + 10, "a": deal["a"] - 10,
+                        "b": deal["b"], "ch": "store", "wk": False}]}
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, store_items=[item], store_hist=hist)
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    box = page.split("賣場特價紀錄")[1]
+    assert build_site.money(deal["p"]) in box and build_site.money(deal["p"] + 10) not in box
