@@ -66,7 +66,7 @@ function setup() {
 /** 試算表選單 */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('通知後台')
-    .addItem('寄測試信給我', 'sendTestEmail')
+    .addItem('寄測試信（可指定訂閱者或商品）', 'sendTestEmail')
     .addItem('立即檢查網站狀態', 'checkNow')
     .addToUi();
 }
@@ -381,14 +381,26 @@ function checkNow() {
 }
 
 /** 選單：用今天的真實特價，寄一封測試通知信給管理者。 */
-function sendTestEmail() {
-  var c = cfg_(), dealsByCode = fetchJson_(c.dealsUrl);
-  var top = Object.keys(dealsByCode).map(function (code) {
-    var b = bestDeal(dealsByCode[code]);
-    return {code: code, deals: dealsByCode[code], pct: b.b ? (b.b - b.p) / b.b : 0, both: dealsByCode[code].length > 1 ? 1 : 0};
-  }).sort(function (a, b) { return (b.both - a.both) || (b.pct - a.pct); }).slice(0, 2);
-  var mail = renderEmail(top, {siteBase: c.siteBase, token: 'TEST', appUrl: c.appUrl, senderName: c.senderName,
-    related: pickRelated(dealsByCode, top, 3), test: true});
+/**
+ * 寄測試信（一律寄給管理者，不會寄給訂閱者）。
+ * 從選單執行時會詢問：訂閱者 email（可只打一部分）或商品編號；留白＝今天的特價。
+ */
+function sendTestEmail(query) {
+  var c = cfg_(), ui = null;
+  try { ui = SpreadsheetApp.getUi(); } catch (err) { /* 排程或測試時沒有畫面 */ }
+  if (ui && typeof query !== 'string') {
+    var r = ui.prompt('寄測試信', '輸入訂閱者 email（可只打一部分）或商品編號，看他會收到的信。\n留白＝用今天的特價。\n測試信只會寄給你（' + c.adminEmail + '），不會寄給訂閱者。', ui.ButtonSet.OK_CANCEL);
+    if (r.getSelectedButton() !== ui.Button.OK) return;
+    query = r.getResponseText();
+  }
+  var dealsByCode = fetchJson_(c.dealsUrl);
+  var rows = subsSheet_().getDataRange().getValues(), subs = [];
+  for (var i = 1; i < rows.length; i++) subs.push({email: String(rows[i][0]), code: String(rows[i][1])});
+  var pick = pickTestItems(query || '', subs, dealsByCode);
+  if (pick.error) { if (ui) ui.alert(pick.error); return pick; }
+  var mail = renderEmail(pick.items, {siteBase: c.siteBase, token: 'TEST', appUrl: c.appUrl, senderName: c.senderName,
+    related: pickRelated(dealsByCode, pick.items, 3), test: true});
   MailApp.sendEmail({to: c.adminEmail, name: c.senderName, subject: mail.subject, body: mail.text, htmlBody: mail.html});
-  try { SpreadsheetApp.getUi().alert('已寄出測試信到 ' + c.adminEmail); } catch (err) { /* 沒有畫面時略過 */ }
+  if (ui) ui.alert('已寄出測試信到 ' + c.adminEmail + '\n\n' + pick.note);
+  return pick;
 }

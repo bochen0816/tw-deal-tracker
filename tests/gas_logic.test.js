@@ -98,3 +98,19 @@ test('訂閱當下已在特價：記下目前的特價，不會馬上寄；之�
   assert.strictEqual(L.pickNotifications([sub], now).updates.length, 0);
   assert.strictEqual(L.pickNotifications([sub], {'162416': [deal({p: 2999})]}).updates.length, 1);
 });
+
+test('寄測試信：依 email（可部分）、商品編號或留白挑商品', () => {
+  const deals = {'111': [{c: '111', n: 'A', p: 80, b: 100, ch: 's', k: 'x'}], '222': [{c: '222', n: 'B', p: 50, b: 100, ch: 'o', k: 'x'}]};
+  const subs = [{email: 'amy@x.com', code: '111'}, {email: 'amy@x.com', code: '999'},
+                {email: 'bob@y.com', code: '999'}, {email: 'bobby@y.com', code: '222'}];
+  assert.strictEqual(L.pickTestItems('', subs, deals).items.length, 2);
+  assert.deepStrictEqual(L.pickTestItems('111', subs, deals).items.map(i => i.code), ['111']);
+  assert.ok(L.pickTestItems('333', subs, deals).error.includes('沒有特價'));
+  const amy = L.pickTestItems('AMY', subs, deals);
+  assert.deepStrictEqual(amy.items.map(i => i.code), ['111']);
+  assert.ok(amy.note.includes('追蹤 2 件，其中 1 件'));
+  assert.ok(L.pickTestItems('bob', subs, deals).error.includes('2 位'));      // 部分符合多位：請打完整
+  assert.strictEqual(L.pickTestItems('bob@y.com', subs, deals).email, 'bob@y.com'); // 完全相同優先
+  assert.ok(L.pickTestItems('bob@y.com', subs, deals).note.includes('改用今天的特價'));
+  assert.ok(L.pickTestItems('nobody', subs, deals).error.includes('找不到'));
+});

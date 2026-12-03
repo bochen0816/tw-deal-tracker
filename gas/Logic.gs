@@ -131,6 +131,41 @@ function img_(im, size, radius) {
  * 通知信：主旨寫商品與價格；每件商品有照片、價格、比價與「看價格紀錄和比價」按鈕；下方同類特價。
  * opts: {siteBase, token, appUrl, senderName, related: [...], test: bool}
  */
+/** 今天折扣最大的 n 件（兩邊都特價的優先），測試信示範用。 */
+function topDeals(dealsByCode, n) {
+  return Object.keys(dealsByCode).map(function (code) {
+    var b = bestDeal(dealsByCode[code]);
+    return {code: code, deals: dealsByCode[code], pct: b.b ? (b.b - b.p) / b.b : 0, both: dealsByCode[code].length > 1 ? 1 : 0};
+  }).sort(function (a, b) { return (b.both - a.both) || (b.pct - a.pct); }).slice(0, n)
+    .map(function (x) { return {code: x.code, deals: x.deals}; });
+}
+
+/**
+ * 後台「寄測試信」：依輸入挑出要放進信裡的商品。
+ * query：留白＝今天特價；數字＝商品編號；其他＝訂閱者 email（可只打一部分）。
+ * 回傳 {items, note} 或 {error}。
+ */
+function pickTestItems(query, subs, dealsByCode) {
+  var q = String(query || '').trim().toLowerCase();
+  if (!q) return {items: topDeals(dealsByCode, 2), note: '用今天折扣最大的特價示範。'};
+  if (/^\d{3,9}$/.test(q)) {
+    if (!dealsByCode[q]) return {error: '商品 ' + q + ' 目前沒有特價，產生不出通知信。'};
+    return {items: [{code: q, deals: dealsByCode[q]}], note: '商品 ' + q + ' 的通知信。'};
+  }
+  var emails = [];
+  subs.forEach(function (s) { if (s.email.indexOf(q) >= 0 && emails.indexOf(s.email) < 0) emails.push(s.email); });
+  var exact = emails.filter(function (e) { return e === q; });
+  if (exact.length) emails = exact;
+  if (!emails.length) return {error: '找不到符合「' + query + '」的訂閱者。'};
+  if (emails.length > 1) return {error: '有 ' + emails.length + ' 位訂閱者符合，請打得更完整：\n' + emails.slice(0, 8).join('\n') + (emails.length > 8 ? '\n…' : '')};
+  var email = emails[0];
+  var codes = subs.filter(function (s) { return s.email === email; }).map(function (s) { return s.code; });
+  var items = codes.filter(function (c) { return dealsByCode[c]; }).map(function (c) { return {code: c, deals: dealsByCode[c]}; });
+  if (!items.length) return {items: topDeals(dealsByCode, 2), email: email,
+    note: email + ' 追蹤的 ' + codes.length + ' 件目前都沒有特價，改用今天的特價示範版面。'};
+  return {items: items, email: email, note: email + ' 追蹤 ' + codes.length + ' 件，其中 ' + items.length + ' 件現在有特價。'};
+}
+
 function renderEmail(items, opts) {
   var site = opts.siteBase, token = encodeURIComponent(opts.token || ''), app = opts.appUrl;
   var font = "font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif";
@@ -196,6 +231,6 @@ function renderEmail(items, opts) {
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
-    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }

@@ -159,6 +159,19 @@ test('寄測試信給我：用真實特價、標示測試', () => {
   assert.ok(env.mails[0].htmlBody.includes('線上 $3,239，賣場便宜 $100'));
 });
 
+test('寄測試信：指定訂閱者時，用他的追蹤清單產生，但只寄給管理者', () => {
+  const env = makeEnv({deals: {'162416': [D()], '5': [D({c: '5', n: '濾水壺', p: 899, b: 1099})]}, status: OK_STATUS});
+  post(env, 'amy@x.com', '5');
+  env.mails.length = 0;
+  const pick = env.ctx.sendTestEmail('amy');
+  assert.strictEqual(env.mails.length, 1);
+  assert.strictEqual(env.mails[0].to, 'admin@site.com');
+  assert.ok(env.mails[0].subject.includes('濾水壺'));
+  assert.strictEqual(pick.email, 'amy@x.com');
+  assert.ok(env.ctx.sendTestEmail('zzz').error);
+  assert.strictEqual(env.mails.length, 1);
+});
+
 test('額度分配：通知最多 70 封、保留 30 封；沒寄到的隔天補寄', () => {
   const env = makeEnv({deals: {}, status: OK_STATUS});
   post(env, 'seed@x.com', '111');
