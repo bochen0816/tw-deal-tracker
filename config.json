@@ -1,9 +1,11 @@
 {
-  "site_name": "降價雷達",
+  "site_name": "先別買",
   "name_is_tentative": true,
   "contact_email": "",
   "subscribe_url": "",
   "site_url": "",
   "ga_id": "",
-  "search_console_verification": ""
+  "search_console_verification": "",
+  "site_name_en": "WaitBuy",
+  "tagline": "等等，可能還會更便宜。"
 }

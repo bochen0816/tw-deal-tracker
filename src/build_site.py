@@ -37,6 +37,8 @@ SUBSCRIBE_URL = os.environ.get("SUBSCRIBE_URL", CONFIG.get("subscribe_url", ""))
 # 網站名稱只在 config.json 改一處：網站、隱私權頁、通知信寄件人都用它
 SITE_NAME = os.environ.get("SITE_NAME", CONFIG.get("site_name") or "降價雷達")
 NAME_TENTATIVE = bool(CONFIG.get("name_is_tentative", True))
+SITE_NAME_EN = CONFIG.get("site_name_en", "")
+TAGLINE = CONFIG.get("tagline", "")
 CONTACT_EMAIL = CONFIG.get("contact_email", "")
 DEFAULT_BASE = "https://bochen0816.github.io/tw-deal-tracker"
 # 網站網址：換成自己的網域時，改 config.json 的 site_url
@@ -376,7 +378,9 @@ a{color:inherit;text-decoration:none}
 /* 頂端列 */
 .nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:48px}
-.brand{font-weight:600;font-size:17px}
+.brand{font-weight:600;font-size:17px;display:inline-flex;align-items:baseline;gap:8px}
+.brand .en{font-weight:700;letter-spacing:-.01em}.brand .buy{color:var(--sale)}
+.brand .zh{font-size:13px;font-weight:500;color:var(--muted)}
 .nav nav a{font-size:13px;color:var(--muted);margin-left:24px}
 .nav nav a:hover{color:var(--ink)}
 
@@ -445,6 +449,7 @@ a{color:inherit;text-decoration:none}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
 .three h3{font-size:19px;font-weight:600;margin:0 0 6px}
 .three p{margin:0;color:var(--muted);font-size:15px}
+.track>p.tagline{color:var(--sale);font-weight:600;margin:0 auto 6px}
 .faq{max-width:720px;margin:64px auto 0}
 .faq h2{font-size:32px;font-weight:600;letter-spacing:-.02em;margin:0 0 16px;text-align:center}
 .faq details{border-bottom:1px solid var(--line);padding:16px 0}
@@ -542,6 +547,16 @@ SEARCH_ICON = ('<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7
                'stroke-width="1.6" stroke-linecap="round"/></svg>')
 
 
+def brand_mark() -> str:
+    """WaitBuy 的 Buy 用特價紅；沒有英文名時只顯示中文名。"""
+    if SITE_NAME_EN.endswith("Buy") and len(SITE_NAME_EN) > 3:
+        en = f"{esc(SITE_NAME_EN[:-3])}<span class='buy'>Buy</span>"
+        return f"<span class='en'>{en}</span><span class='zh'>{esc(SITE_NAME)}</span>"
+    if SITE_NAME_EN:
+        return f"<span class='en'>{esc(SITE_NAME_EN)}</span><span class='zh'>{esc(SITE_NAME)}</span>"
+    return esc(SITE_NAME)
+
+
 def head_extras() -> str:
     out = ""
     if GSC_VERIFY:
@@ -565,7 +580,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <link rel="stylesheet" href="{FONTS}">
 <link rel="stylesheet" href="{root}style.css?v={CSS_VER}">{head_extras()}</head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
-<header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{esc(SITE_NAME)}</a>
+<header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{brand_mark()}</a>
 <nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#track">追蹤商品</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
 <footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
@@ -830,6 +845,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict) -> No
 
 <section class="track" id="track">
   <h2>追蹤想買的商品</h2>
+  {f"<p class='tagline'>{esc(TAGLINE)}</p>" if TAGLINE else ""}
   <p>貼上好市多官網的商品網址，或輸入賣場價格牌上的商品編號。下次特價或再降價時，寄信通知你。</p>
   <form class="trackfind" id="track-find">
     <input id="track-q" type="text" inputmode="url" autocomplete="off" placeholder="例如 162416，或貼上商品網址" aria-label="商品網址或編號">
