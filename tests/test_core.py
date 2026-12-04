@@ -417,6 +417,7 @@ def test_community_reports(tmp_path):
     assert "以賣場現場為準" in page
     idx = (out / "index.html").read_text(encoding="utf-8")
     assert "網友分享的賣場特價" in idx and "p/157668.html" in idx
+    assert idx.count("flag share") >= 2 and "class=\"card\"" in idx
     assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)

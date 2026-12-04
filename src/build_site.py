@@ -17,7 +17,7 @@ import shutil
 import sys
 from urllib.parse import quote
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(__file__))
 from scan_page import SCAN_CSS, scan_body  # noqa: E402
@@ -548,7 +548,9 @@ footer p{margin:0 0 6px;max-width:60em}
 .community{background:#f2f2ef}.community ul,.community-home ul{list-style:none;padding:0;margin:8px 0}
 .community li,.community-home li{padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:15px}
 .community li b,.community-home li b{margin-right:6px}.community .src,.community-home .src{font-size:13px;white-space:nowrap}
-.community-home{max-width:720px;margin:56px auto 0}.community-home h2{font-size:28px;margin:0 0 4px}
+.community-home{margin:72px 0 0}.community-home .head h2{font-size:32px}
+.community-home>.fine{margin:8px 0 24px;max-width:60em}
+.flag.share{background:#fff4d6;color:#7a5200;font-weight:600}
 .chartbox h3{font-size:15px;font-weight:600;margin:0 0 6px}
 .chart{width:100%;height:auto;display:block}
 .chart .line{fill:none;stroke:var(--ink);stroke-width:2}
@@ -896,14 +898,37 @@ ${deal ? `<p class="fine">${esc(deal)}。現在的特價不會再寄，下次特
 """
 
 
-def community_section(recent: list[dict]) -> str:
-    """首頁：網友最近回報（和官方特價清單分開）。沒有回報就不顯示。"""
+def _share_card(r: dict, today: str) -> str:
+    """首頁「網友分享的賣場特價」：與其他特價相同的卡片，右上角標「網友分享」。"""
+    pct = (r["o"] - r["p"]) / r["o"] * 100 if r.get("o") and r["o"] > r["p"] else None
+    img = (f'<img src="{IMG_BASE}{esc(r["im"])}" alt="" loading="lazy" decoding="async">' if r.get("im")
+           else '<span class="none">沒有照片</span>')
+    badge = f'<span class="badge">-{round(pct)}%</span>' if pct else ""
+    was_html = f"<s>{money(r['o'])}</s>" if pct else ""
+    left = (date.fromisoformat(r["e"]) - date.fromisoformat(today)).days
+    when = "今天結束" if left < 1 else f"剩 {left} 天"
+    stores = "、".join(esc(x) for x in (r.get("s") or [])[:2])
+    who = (f"{stores}・" if stores else "") + f"{int(r.get('k') or 1)} 人分享"
+    inner = (f'<div class="ph">{img}{badge}<span class="flag share">網友分享</span></div>'
+             f'<div class="name">{esc(r["n"])}</div>'
+             f'<div class="price{" sale" if pct else ""}">{money(r["p"])}{was_html}</div>'
+             f'<div class="meta{" urgent" if left <= 2 else ""}">{when}</div><div class="meta">{who}</div>')
+    if r.get("in_list", True):
+        return f'<a class="card" href="p/{esc(r["c"])}.html">{inner}</a>'
+    return f'<div class="card">{inner}<div class="meta">官網沒有這件，品名取自特價牌</div></div>'
+
+
+def community_section(recent: list[dict], today: str = "") -> str:
+    """首頁：網友分享的賣場特價（和官方特價清單分開，卡片樣式一致）。沒有分享就不顯示。"""
     if not recent:
         return ""
-    lis = "".join(_report_line(r, r["n"], root="", link=r.get("in_list", True)) for r in recent[:12])
-    return (f"<div class='wrap'><section class='community-home' id='community'><h2>網友分享的賣場特價</h2>"
-            f"<p class='fine'>{COMMUNITY_NOTE}</p><ul>{lis}</ul>"
-            f"<p><a class='more-link' href='scan.html'>在賣場看到特價？拍下來分享 ›</a></p></section></div>")
+    today = today or min(r["e"] for r in recent)
+    ordered = sorted(recent, key=lambda r: -((r["o"] - r["p"]) / r["o"] if r.get("o") and r["o"] > r["p"] else 0))
+    cards = "".join(_share_card(r, today) for r in ordered[:8])
+    return (f"<div class='wrap'><section class='community-home' id='community'>"
+            f"<div class='head'><h2>網友分享的賣場特價</h2>"
+            f"<a class='more-link' href='scan.html'>在賣場看到特價？拍下來分享 ›</a></div>"
+            f"<p class='fine'>{COMMUNITY_NOTE}</p><div class='grid'>{cards}</div></section></div>")
 
 
 def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recent: list[dict] | None = None) -> None:
@@ -961,7 +986,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
 <nav class="pager" id="pager" aria-label="分頁"></nav>
 </div>
 
-{community_section(recent or [])}
+{community_section(recent or [], meta.get('date_tw', ''))}
 <section class="band" id="how"><div class="wrap">
   <h2>怎麼用</h2>
   <div class="three">
@@ -1380,7 +1405,8 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
             continue
         if rep_["c"] in state:
             reports_by_code[rep_["c"]].append(rep_)
-            recent.append(dict(rep_, n=state[rep_["c"]].get("name") or rep_["c"], in_list=True))
+            recent.append(dict(rep_, n=state[rep_["c"]].get("name") or rep_["c"], in_list=True,
+                               im=img_key(state[rep_["c"]].get("image"))))
         elif rep_.get("n"):
             recent.append(dict(rep_, in_list=False))
     build_index(store + deals, meta, out, stats, recent)
