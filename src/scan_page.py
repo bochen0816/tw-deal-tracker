@@ -42,6 +42,7 @@ SCAN_CSS = """
 .res .consent{font-size:13px;color:var(--muted);margin:10px 0}
 .scan .alt{margin:12px 0 0;font-size:15px}.scan .alt label{color:var(--link);cursor:pointer}
 .scan .desk-note{background:var(--tile);border-radius:14px;padding:14px 16px;font-size:15px}
+.scan .privacy-line{font-size:13px;color:var(--muted);margin:8px 0 0}
 .scan .msg{margin-top:12px}.scan .msg.err{color:var(--sale)}
 @media (max-width:480px){.res .grid{grid-template-columns:1fr 1fr}}
 """
@@ -113,7 +114,7 @@ SCAN_JS = r"""
       sel = {x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y)}; draw(); };
     cv.onpointerup = () => { start = null; };
     wrap.querySelector('button').onclick = () => {
-      if (!sel || sel.w < 40 || sel.h < 30) { msg('請先用手指（或滑鼠）把價格牌框起來。', true); return; }
+      if (!sel || sel.w < 40 || sel.h < 30) { msg('請先用手指把特價牌框起來。', true); return; }
       const c = document.createElement('canvas'); c.width = Math.round(sel.w / k); c.height = Math.round(sel.h / k);
       c.getContext('2d').drawImage(img, sel.x / k, sel.y / k, c.width, c.height, 0, 0, c.width, c.height);
       wrap.hidden = true; run(c);
@@ -167,8 +168,8 @@ SCAN_JS = r"""
     f.code.value = r.code || ''; f.original.value = r.original || ''; f.discount.value = r.discount || '';
     f.price.value = r.price || ''; f.end.value = r.end || ''; f.pname.value = r.name || ''; f.store.value = '';
     $('#result').hidden = false;
-    if (!r.code || !r.price) msg('有些欄位沒認出來，請對照價格牌補上。', true);
-    else if (r.confidence !== 'high') msg('價格不太確定，請對照價格牌確認。', true);
+    if (!r.code || !r.price) msg('有些欄位沒認出來，請對照特價牌補上。', true);
+    else if (r.confidence !== 'high') msg('價格不太確定，請對照特價牌確認。', true);
     else msg('');
     update();
     $('#result').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -199,9 +200,9 @@ SCAN_JS = r"""
     const warn = [];
     if (orig && disc && price && orig - disc !== price) warn.push('原價 − 折扣 ≠ 特價，請再對一次數字。');
     const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-    if (f.end.value && f.end.value < today) warn.push('這張價格牌的特價已經結束，無法回報。');
+    if (f.end.value && f.end.value < today) warn.push('這張特價牌的特價已經結束，無法分享。');
     const old = src === 'photo' && photoTime && Date.now() - photoTime > 3 * 86400e3;
-    if (old) warn.push('這張照片超過 3 天，只能查價，不能回報。');
+    if (old) warn.push('這張照片超過 3 天，只能查看比價，不能分享。');
     $('#result .lines').innerHTML = '';
     lines.forEach(([t, good], i) => { const p = document.createElement('p'); p.className = i === 0 ? 'verdict-line' + (good ? ' good' : '') : 'fine'; p.textContent = t; $('#result .lines').appendChild(p); });
     $('#result .warn').textContent = warn.join(' ');
@@ -216,7 +217,7 @@ SCAN_JS = r"""
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-      msg('已回報，謝謝！網站每天清晨更新時會出現在這件商品的頁面，到期自動下架。');
+      msg('已分享，謝謝！明天清晨網站更新後，會出現在商品頁和首頁，到期自動下架。');
     } catch (e) { msg('送出失敗，請稍後再試。', true); $('#btn-report').disabled = false; }
   });
 })();
@@ -225,16 +226,17 @@ SCAN_JS = r"""
 
 def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     return f"""<div class="wrap"><section class="scan" id="scan" data-url="{esc(subscribe_url)}" data-img="{esc(img_base)}">
-<h1>拍價格牌查價</h1>
-<p class="lead">在好市多賣場看到價格牌，拍下來馬上知道：比線上便宜還是貴、會員護照有沒有更低價。照片只在你的手機上辨識，不會上傳。</p>
-<p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「拍價格牌」。</p>
+<h1>在賣場看到特價？拍下來分享</h1>
+<p class="lead">拍下特價牌，系統自動認出商品和價格，幾秒就能分享給其他會員。你也會馬上看到：比線上便宜多少、會員護照有沒有更低價。</p>
+<p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「分享特價」。</p>
 <div class="acts" id="scan-acts">
-  <button type="button" class="primary" id="btn-cam">開相機拍價格牌</button>
+  <button type="button" class="primary" id="btn-cam">開相機拍特價牌</button>
 </div>
 <p class="alt"><label>或從相簿選剛拍的照片<input id="file" type="file" accept="image/*" hidden></label></p>
-<div class="cam" id="cam" hidden><video playsinline muted></video><div class="tip">把整張價格牌放進白框裡</div><div class="frame"></div>
+<p class="privacy-line">照片只在你的手機上辨識，不會上傳；分享時不會公開你的任何資料。</p>
+<div class="cam" id="cam" hidden><video playsinline muted></video><div class="tip">把整張特價牌放進白框裡</div><div class="frame"></div>
   <button type="button" class="shot" aria-label="拍照"></button></div>
-<div class="crop" id="crop" hidden><p>用手指把價格牌框起來</p><canvas></canvas>
+<div class="crop" id="crop" hidden><p>用手指把特價牌框起來</p><canvas></canvas>
   <p><button type="button" class="primary">辨識框起來的部分</button></p></div>
 <p class="prog" id="scan-prog" hidden></p>
 <p class="msg" id="scan-msg" role="status" aria-live="polite"></p>
@@ -247,14 +249,14 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
       <label>特價（售價）<input name="price" inputmode="numeric" autocomplete="off"></label>
       <label>原價<input name="original" inputmode="numeric" autocomplete="off"></label>
       <label>折扣<input name="discount" inputmode="numeric" autocomplete="off"></label>
-      <label>特價到哪天（價格牌上有寫才填）<input name="end" type="date"></label>
+      <label>特價到哪天（牌子上有寫才填）<input name="end" type="date"></label>
       <label>哪家分店（選填）<input name="store" maxlength="10" placeholder="例如 內湖店"></label>
-      <label class="full" hidden>品名（英文，價格牌上那行）<input name="pname" maxlength="60"></label>
+      <label class="full" hidden>品名（英文，牌子上那行）<input name="pname" maxlength="60"></label>
     </div>
   </form>
   <p class="warn"></p>
-  <p class="consent">按「回報這個價格」會公開顯示商品、價格、期限與分店，不會公開你的任何資料，也不會上傳照片。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
-  <p><button type="button" class="primary" id="btn-report">回報這個價格</button></p>
+  <p class="consent">分享後會公開顯示商品、價格、期限與分店，不會公開你的任何資料或照片。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
+  <p><button type="button" class="primary" id="btn-report">分享這個特價</button></p>
 </div>
 </section></div>
 <script>{SCAN_PARSE_JS}</script>

@@ -411,17 +411,17 @@ def test_community_reports(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    box = page.split("網友回報（僅供參考）")[1].split("</div>")[0]
-    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人回報" in box
+    box = page.split("網友分享的賣場特價（僅供參考）")[1].split("</div>")[0]
+    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人分享" in box
     assert "<b>、" not in box and "&lt;b&gt;" in box and "$1<" not in box and "11/20" not in box
     assert "以賣場現場為準" in page
     idx = (out / "index.html").read_text(encoding="utf-8")
-    assert "網友最近回報" in idx and "p/157668.html" in idx
+    assert "網友分享的賣場特價" in idx and "p/157668.html" in idx
     assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
-    assert "網友回報（僅供參考）" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
-    assert "網友最近回報" not in (out2 / "index.html").read_text(encoding="utf-8")
+    assert "網友分享的賣場特價（僅供參考）" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友分享的賣場特價" not in (out2 / "index.html").read_text(encoding="utf-8")
 
 
 def test_scan_page(tmp_path):
@@ -429,11 +429,11 @@ def test_scan_page(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
     page = (out / "scan.html").read_text(encoding="utf-8")
-    for x in ["拍價格牌查價", "btn-cam", 'type="file"', "parseTag", "tesseract.js@7.0.0", "a: 'report'", "不會上傳", "僅供參考"]:
+    for x in ["在賣場看到特價？拍下來分享", "分享這個特價", "btn-cam", 'type="file"', "parseTag", "tesseract.js@7.0.0", "a: 'report'", "不會上傳", "僅供參考"]:
         assert x in page, x
     assert 'href="scan.html"' in (out / "index.html").read_text(encoding="utf-8")
     assert "scan.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
-    assert "拍價格牌查價與回報" in (out / "privacy.html").read_text(encoding="utf-8")
+    assert "分享賣場特價" in (out / "privacy.html").read_text(encoding="utf-8")
 
 
 def test_load_reports_failure_is_ignored(monkeypatch):
