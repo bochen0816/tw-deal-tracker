@@ -27,7 +27,7 @@ jobs:
       - name: 自動測試
         run: python -m pytest -q tests
       - name: 自動測試（通知後台）
-        run: node --test tests/gas_logic.test.js tests/gas_flow.test.js
+        run: node --test tests/gas_logic.test.js tests/gas_flow.test.js tests/scan_parse.test.js
       - name: 會員護照（賣場特價）
         run: python src/mvm.py
       - name: 保存賣場特價紀錄

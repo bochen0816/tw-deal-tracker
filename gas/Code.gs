@@ -16,6 +16,7 @@
 var SHEET_SUBS = 'subs';
 var SHEET_EMAILS = 'emails';
 var SHEET_STATUS = '狀態';
+var SHEET_REPORTS = 'reports';
 
 function cfg_() {
   var p = PropertiesService.getScriptProperties();
@@ -48,6 +49,61 @@ function sheet_(name, header) {
   }
   return sh;
 }
+function reportsSheet_() { return sheet_(SHEET_REPORTS, ['key', 'code', 'name', 'original', 'discount', 'price', 'end', 'stores', 'count', 'first', 'last', 'src']); }
+
+function todayTw_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'); }
+
+/** 收一筆拍價格牌回報。同一件、同價格、同期限視為同一筆，只累計人數與分店。 */
+function addReport_(b) {
+  var today = todayTw_(), v = validateReport(b, today);
+  if (!v.ok) return json_(v);
+  var rec = v.rec, props = PropertiesService.getScriptProperties();
+  var dayKey = 'rep:' + today, n = Number(props.getProperty(dayKey) || 0);
+  if (n >= REPORTS_PER_DAY) return json_({ok: false, error: 'busy'});
+  var sh = reportsSheet_(), rows = sh.getDataRange().getValues(), key = reportKey(rec), now = new Date().toISOString();
+  var todayForCode = 0;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]) === rec.code && String(rows[i][10]).slice(0, 10) >= today) todayForCode++;
+  }
+  if (todayForCode >= REPORTS_PER_CODE_DAY) return json_({ok: false, error: 'busy'});
+  props.setProperty(dayKey, String(n + 1));
+  for (var j = 1; j < rows.length; j++) {
+    if (rows[j][0] === key) {
+      var stores = String(rows[j][7] || '').split(',').filter(String);
+      if (rec.store && stores.indexOf(rec.store) < 0 && stores.length < 5) stores.push(rec.store);
+      sh.getRange(j + 1, 8, 1, 4).setValues([[stores.join(','), Number(rows[j][8] || 1) + 1, rows[j][9], now]]);
+      if (rec.src === 'camera' && rows[j][11] !== 'camera') sh.getRange(j + 1, 12).setValue('camera');
+      return json_({ok: true, merged: true});
+    }
+  }
+  sh.appendRow([key, rec.code, rec.name, rec.original, rec.discount, rec.price, rec.end, rec.store, 1, now, now, rec.src]);
+  return json_({ok: true});
+}
+
+/** 公開：目前有效的回報（網站產生頁面時讀取）。不含任何個人資料。 */
+function reportsJson_() {
+  var today = todayTw_(), rows = reportsSheet_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < rows.length; i++) {
+    var end = rows[i][6] instanceof Date ? Utilities.formatDate(rows[i][6], 'Asia/Taipei', 'yyyy-MM-dd') : String(rows[i][6]);
+    if (end < today) continue;
+    out.push({c: String(rows[i][1]), n: String(rows[i][2] || ''), o: rows[i][3] === '' ? null : Number(rows[i][3]),
+              a: rows[i][4] === '' ? null : Number(rows[i][4]), p: Number(rows[i][5]), e: end,
+              s: String(rows[i][7] || '').split(',').filter(String), k: Number(rows[i][8] || 1),
+              t: String(rows[i][10]).slice(0, 10), cam: rows[i][11] === 'camera'});
+  }
+  return out;
+}
+
+/** 刪掉過期一天以上的回報。 */
+function pruneReports_() {
+  var sh = reportsSheet_(), rows = sh.getDataRange().getValues(), cut = addDays_(todayTw_(), -1), n = 0;
+  for (var i = rows.length - 1; i >= 1; i--) {
+    var end = rows[i][6] instanceof Date ? Utilities.formatDate(rows[i][6], 'Asia/Taipei', 'yyyy-MM-dd') : String(rows[i][6]);
+    if (end < cut) { sh.deleteRow(i + 1); n++; }
+  }
+  return n;
+}
+
 function subsSheet_() { return sheet_(SHEET_SUBS, ['email', 'code', 'name', 'status', 'created', 'lastKey']); }
 function emailsSheet_() { return sheet_(SHEET_EMAILS, ['email', 'token', 'confirmed', 'created', 'lastConfirmSent']); }
 function today_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'); }
@@ -69,7 +125,7 @@ function setup() {
  * 只是警告，不影響程式寫入，也不影響篩選、排序與篩選器檢視畫面。重複執行不會疊加。
  */
 function protectSheets() {
-  [SHEET_SUBS, SHEET_EMAILS, SHEET_STATUS].forEach(function (name) {
+  [SHEET_SUBS, SHEET_EMAILS, SHEET_STATUS, SHEET_REPORTS].forEach(function (name) {
     var sh = book_().getSheetByName(name);
     if (!sh) return;
     sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
@@ -128,6 +184,7 @@ function doPost(e) {
   try {
     var body = {};
     try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ok: false, error: 'bad_request'}); }
+    if (body.a === 'report') return addReport_(body);
     var email = normalizeEmail(body.email), code = String(body.code || '');
     var name = String(body.name || '').slice(0, 120);
     if (!email) return json_({ok: false, error: 'bad_email'});
@@ -230,6 +287,7 @@ function page_(title, html) {
 /** 信裡的連結：確認、取消單件、取消全部（刪除 email）、管理清單。 */
 function doGet(e) {
   var a = (e.parameter.a || ''), token = (e.parameter.t || '');
+  if (a === 'reports') return json_({ok: true, items: reportsJson_()});
   if (!token) return page_('連結不完整', '<p>請從通知信中的連結開啟。</p>');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -293,6 +351,7 @@ function daily() {
   var issues = [], sent = 0, pruned = 0;
   try { sent = sendNotifications_(); } catch (err) { issues.push('寄送特價通知時發生錯誤：' + err.message); }
   try { pruned = pruneStale_(); } catch (err) { issues.push('清理未確認訂閱時發生錯誤：' + err.message); }
+  try { pruneReports_(); } catch (err) { issues.push('清理過期回報時發生錯誤：' + err.message); }
   var st = checkSite_(issues);
   writeStatus_(st, issues, sent, pruned);
   alertIfNeeded_(issues);

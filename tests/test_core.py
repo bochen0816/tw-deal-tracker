@@ -402,18 +402,40 @@ def test_notify_help_page(tmp_path):
 
 def test_community_reports(tmp_path):
     state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
-    reps = [{"id": "1", "c": "157668", "p": 1999, "store": "內湖店", "t": "2026-11-25",
-             "url": "https://www.threads.com/@x/post/1?a=<b>"},
-            {"id": "2", "c": "999999", "p": 10, "store": None, "t": "2026-11-25", "url": "https://t/2"}]  # 不在清單：略過
+    base = state["157668"].get("base_price") or state["157668"]["price"]
+    p = round(base * 0.8)
+    reps = [{"c": "157668", "n": "", "o": base, "a": base - p, "p": p, "e": "2026-12-06", "s": ["內湖店", "<b>"], "k": 2, "t": "2026-11-25", "cam": True},
+            {"c": "157668", "p": 1, "e": "2026-12-06", "k": 1, "t": "2026-11-25"},                 # 價格離譜：不顯示
+            {"c": "157668", "p": p, "e": "2026-11-20", "k": 1, "t": "2026-11-19"},                 # 已過期：不顯示
+            {"c": "164647", "n": "DYSON AIR PURIFIER", "o": 10999, "a": 1700, "p": 9299, "e": "2026-12-06", "s": [], "k": 1, "t": "2026-11-25"}]
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    assert "網友回報（僅供參考）" in page and "$1,999" in page and "11/25" in page and "內湖店" in page
-    assert "rel='nofollow noopener'" in page and "<b>\"" not in page and "&lt;b&gt;" in page
+    box = page.split("網友回報（僅供參考）")[1].split("</div>")[0]
+    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人回報" in box
+    assert "<b>、" not in box and "&lt;b&gt;" in box and "$1<" not in box and "11/20" not in box
     assert "以賣場現場為準" in page
     idx = (out / "index.html").read_text(encoding="utf-8")
-    assert "網友最近回報" in idx and "p/157668.html" in idx and "999999" not in idx
+    assert "網友最近回報" in idx and "p/157668.html" in idx
+    assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
-    assert "網友回報" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友回報（僅供參考）" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
     assert "網友最近回報" not in (out2 / "index.html").read_text(encoding="utf-8")
+
+
+def test_scan_page(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    page = (out / "scan.html").read_text(encoding="utf-8")
+    for x in ["拍價格牌查價", "btn-cam", 'type="file"', "parseTag", "tesseract.js@7.0.0", "a: 'report'", "不會上傳", "僅供參考"]:
+        assert x in page, x
+    assert 'href="scan.html"' in (out / "index.html").read_text(encoding="utf-8")
+    assert "scan.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
+    assert "拍價格牌查價與回報" in (out / "privacy.html").read_text(encoding="utf-8")
+
+
+def test_load_reports_failure_is_ignored(monkeypatch):
+    assert build_site.load_reports(None) == []
+    assert build_site.load_reports("http://127.0.0.1:9/none") == []
