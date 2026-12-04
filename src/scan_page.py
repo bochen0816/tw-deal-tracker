@@ -40,6 +40,8 @@ SCAN_CSS = """
 .res .full{grid-column:1/-1}
 .res .warn{color:#b25000;font-size:14px}
 .res .consent{font-size:13px;color:var(--muted);margin:10px 0}
+.scan .alt{margin:12px 0 0;font-size:15px}.scan .alt label{color:var(--link);cursor:pointer}
+.scan .desk-note{background:var(--tile);border-radius:14px;padding:14px 16px;font-size:15px}
 .scan .msg{margin-top:12px}.scan .msg.err{color:var(--sale)}
 @media (max-width:480px){.res .grid{grid-template-columns:1fr 1fr}}
 """
@@ -52,6 +54,10 @@ SCAN_JS = r"""
   const money = v => '$' + Math.round(v).toLocaleString('en-US');
   let lookup = null, deals = {}, src = 'camera', stream = null, worker = null, photoTime = null;
 
+  // 以手機為主：電腦上提示改用手機
+  if (!window.matchMedia('(pointer: coarse)').matches) {
+    const n = $('#desk-note'); n.hidden = false; n.querySelector('.url').textContent = location.href.replace(/[?#].*$/, '');
+  }
   const msg = (t, err) => { const m = $('#scan-msg'); m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
   const prog = t => { const p = $('#scan-prog'); p.hidden = !t; p.textContent = t || ''; };
 
@@ -221,10 +227,11 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     return f"""<div class="wrap"><section class="scan" id="scan" data-url="{esc(subscribe_url)}" data-img="{esc(img_base)}">
 <h1>拍價格牌查價</h1>
 <p class="lead">在好市多賣場看到價格牌，拍下來馬上知道：比線上便宜還是貴、會員護照有沒有更低價。照片只在你的手機上辨識，不會上傳。</p>
+<p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「拍價格牌」。</p>
 <div class="acts" id="scan-acts">
   <button type="button" class="primary" id="btn-cam">開相機拍價格牌</button>
-  <label class="ghost" style="display:inline-flex;align-items:center;font:600 17px var(--font);border-radius:980px;padding:13px 24px;background:var(--tile);cursor:pointer">選擇照片<input id="file" type="file" accept="image/*" hidden></label>
 </div>
+<p class="alt"><label>或從相簿選剛拍的照片<input id="file" type="file" accept="image/*" hidden></label></p>
 <div class="cam" id="cam" hidden><video playsinline muted></video><div class="tip">把整張價格牌放進白框裡</div><div class="frame"></div>
   <button type="button" class="shot" aria-label="拍照"></button></div>
 <div class="crop" id="crop" hidden><p>用手指把價格牌框起來</p><canvas></canvas>
