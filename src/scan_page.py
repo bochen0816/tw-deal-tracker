@@ -270,7 +270,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
   <button type="button" class="primary" id="btn-cam">開相機拍特價牌</button>
 </div>
 <p class="alt"><label>或從相簿選剛拍的照片<input id="file" type="file" accept="image/*" hidden></label></p>
-<p class="privacy-line">照片只在你的手機上辨識，不會上傳；登錄時不會公開你的任何資料。</p>
+<p class="privacy-line">按下登錄，就是同意把這筆價格（商品、價格、期限、分店）保存在網站上，公開給大家比價。照片只在你的手機上辨識、不會上傳，也不會記錄你是誰。</p>
 <div class="cam" id="cam" hidden><video playsinline muted></video><div class="tip">把整張特價牌放進白框裡</div><div class="frame"></div>
   <button type="button" class="shot" aria-label="拍照"></button></div>
 <div class="crop" id="crop" hidden><p>用手指把特價牌框起來</p><canvas></canvas>
@@ -292,7 +292,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     </div>
   </form>
   <p class="warn"></p>
-  <p class="consent">登錄後會公開顯示商品、價格、期限與分店，不會公開你的任何資料或照片。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
+  <p class="consent">按「登錄這個價格」，代表同意把這筆價格保存在網站上，公開給大家比價（含到期後的紀錄）。不會上傳照片，也不會記錄你是誰。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
   <p><button type="button" class="primary" id="btn-report">登錄這個價格</button></p>
 </div>
 </section></div>
