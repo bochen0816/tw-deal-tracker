@@ -42,6 +42,9 @@ SCAN_CSS = """
 .res .consent{font-size:13px;color:var(--muted);margin:10px 0}
 .scan .alt{margin:12px 0 0;font-size:15px}.scan .alt label{color:var(--link);cursor:pointer}
 .scan .desk-note{background:var(--tile);border-radius:14px;padding:14px 16px;font-size:15px}
+.scan .perks{list-style:none;padding:0;margin:0 0 24px;display:grid;gap:12px}
+.scan .perks li{display:grid;gap:2px;padding-left:14px;border-left:3px solid #fff4d6}
+.scan .perks b{font-size:15px}.scan .perks span{font-size:14px;color:var(--muted)}
 .scan .privacy-line{font-size:13px;color:var(--muted);margin:8px 0 0}
 .scan .msg{margin-top:12px}.scan .msg.err{color:var(--sale)}
 @media (max-width:480px){.res .grid{grid-template-columns:1fr 1fr}}
@@ -217,7 +220,7 @@ SCAN_JS = r"""
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-      msg('已分享，謝謝！明天清晨網站更新後，會出現在商品頁和首頁，到期自動下架。');
+      msg('已分享，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的賣場特價紀錄。');
     } catch (e) { msg('送出失敗，請稍後再試。', true); $('#btn-report').disabled = false; }
   });
 })();
@@ -227,7 +230,12 @@ SCAN_JS = r"""
 def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     return f"""<div class="wrap"><section class="scan" id="scan" data-url="{esc(subscribe_url)}" data-img="{esc(img_base)}">
 <h1>在賣場看到特價？拍下來分享</h1>
-<p class="lead">拍下特價牌，系統自動認出商品和價格，幾秒就能分享給其他會員。你也會馬上看到：比線上便宜多少、會員護照有沒有更低價。</p>
+<p class="lead">拍一張特價牌，系統自動認出商品和價格，不用打字。</p>
+<ul class="perks">
+<li><b>馬上比價</b><span>拍完就知道比線上便宜多少、會員護照有沒有更低價</span></li>
+<li><b>網站幫你記下來</b><span>特價結束後也會留在商品頁的賣場特價紀錄，下次再特價可以對照哪次比較便宜</span></li>
+<li><b>其他會員也看得到</b><span>大家出門前就知道哪家分店有這個特價</span></li>
+</ul>
 <p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「分享特價」。</p>
 <div class="acts" id="scan-acts">
   <button type="button" class="primary" id="btn-cam">開相機拍特價牌</button>

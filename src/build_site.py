@@ -247,6 +247,24 @@ def load_store_history(path: str) -> dict[str, list[dict]]:
     return dict(out)
 
 
+def load_community_history(path: str) -> dict[str, list[dict]]:
+    """data/community_history.csv → {商品編號: [網友分享過的特價]}，格式與賣場特價紀錄相同（ch=community）。"""
+    out: dict[str, list[dict]] = defaultdict(list)
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                p = float(row["price"]); o = float(row["original"]) if row.get("original") else None
+                out[row["code"]].append({"sd": "", "ed": row["end"], "p": p, "b": o,
+                                         "a": (o - p) if o and o > p else None, "ch": "community", "wk": False,
+                                         "k": int(row.get("count") or 1), "st": (row.get("stores") or "").split(),
+                                         "fs": row.get("first_seen") or ""})
+            except (KeyError, ValueError):
+                continue
+    return dict(out)
+
+
 def load_reports(url: str | None) -> list[dict]:
     """從通知後台讀目前有效的「拍價格牌回報」。讀不到就當作沒有，不影響網站產生。"""
     if not url:
@@ -300,21 +318,32 @@ def community_box(reports: list[dict]) -> str:
 
 
 def store_history_box(rows: list[dict], today: str) -> str:
-    rows = [r for r in rows if r["ch"] == "store"]
+    """賣場特價紀錄：會員護照每一期，加上已到期的網友分享（標「網友分享」）。進行中的分享在上方另一框。"""
+    rows = [r for r in rows if r["ch"] == "store" or (r["ch"] == "community" and r["ed"] < today)]
+    rows.sort(key=lambda r: (r["ed"], r["sd"]), reverse=True)
+    has_share = any(r["ch"] == "community" for r in rows)
     if not rows:
         body = "<p class='fine'>本站開始記錄以來，這件還沒上過會員護照的賣場特價。</p>"
     else:
         trs = ""
         for r in rows[:12]:
+            off = f"，省 {money(r['a'])}" if r.get("a") else ""
+            if r["ch"] == "community":
+                where = "、".join(esc(x) for x in (r.get("st") or [])[:2])
+                who = f"・{where}" if where else ""
+                trs += (f"<tr><td>至 {esc(_md(r['ed']))}<span class='tag-share'>網友分享</span></td>"
+                        f"<td>{money(r['p'])}<span class='fine'>{off}{who}・{int(r.get('k') or 1)} 人</span></td></tr>")
+                continue
             when = f"{r['sd'].replace('-', '/')}–{_md(r['ed'])}" if r["sd"] else f"至 {_md(r['ed'])}"
             tag = "（進行中）" if r["sd"] and r["sd"] <= today <= r["ed"] else ("（即將開始）" if r["sd"] > today else "")
-            off = f"，省 {money(r['a'])}" if r.get("a") else ""
             wk = "，平日限定" if r["wk"] else ""
             trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
         body = f"<table class='changes'>{trs}</table>"
+    share_note = ("標「網友分享」的是網友在賣場拍特價牌分享、已經到期的特價，沒有人工查證，僅供參考，"
+                  "各分店不一定相同。" if has_share else "")
     return (f"<div class='chartbox'><h3>賣場特價紀錄</h3>{body}"
             "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
-            "本站從 2026/11/30 開始保存。</p></div>")
+            f"本站從 2026/11/30 開始保存。{share_note}</p></div>")
 
 
 def load_history(path: str) -> dict[str, list[tuple[str, float]]]:
@@ -551,6 +580,7 @@ footer p{margin:0 0 6px;max-width:60em}
 .community-home{margin:72px 0 0}.community-home .head h2{font-size:32px}
 .community-home>.fine{margin:8px 0 24px;max-width:60em}
 .flag.share{background:#fff4d6;color:#7a5200;font-weight:600}
+.tag-share{display:inline-block;margin-left:6px;background:#fff4d6;color:#7a5200;font-size:11px;font-weight:600;padding:1px 7px;border-radius:980px;vertical-align:1px}
 .chartbox h3{font-size:15px;font-weight:600;margin:0 0 6px}
 .chart{width:100%;height:auto;display:block}
 .chart .line{fill:none;stroke:var(--ink);stroke-width:2}
@@ -1007,7 +1037,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
   <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
   <details><summary>在賣場看到特價，怎麼分享？</summary><p>用手機打開<a href="scan.html">分享特價</a>，拍下特價牌，系統會自動認出商品編號、原價、折扣和期限，確認後按「分享這個特價」。你也會馬上看到比線上便宜多少、會員護照有沒有更低價。照片只在你的手機上辨識，不會上傳，也不會公開你的任何資料。</p></details>
-  <details><summary>網友分享的特價準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人分享過。到期自動下架，牌子沒寫期限的保留 7 天。各分店不一定都有，實際以賣場現場為準。</p></details>
+  <details><summary>網友分享的特價準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人分享過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的賣場特價紀錄，標示「網友分享」，方便之後比價。各分店不一定都有，實際以賣場現場為準。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
@@ -1206,7 +1236,7 @@ def privacy_body() -> str:
 <li>對象：只有本站使用。不會出售、出租或提供給第三方；Google 僅提供存放與寄信服務。</li>
 <li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
 <h2>分享賣場特價</h2>
-<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「分享這個特價」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰回報。分享的特價會公開顯示在網站上，到期後一天內自動刪除。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
+<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「分享這個特價」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰分享。分享的特價會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與分享人數會保留在商品頁的賣場特價紀錄，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
 <h2>五、你的權利與行使方式</h2>
 <p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
 <ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>
@@ -1375,7 +1405,7 @@ def _static_card(d: dict, now: datetime) -> str:
 
 def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None = None,
           store_items: list[dict] | None = None, store_hist: dict | None = None,
-          community: list[dict] | None = None) -> dict:
+          community: list[dict] | None = None, community_hist: dict | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     today = meta["date_tw"]
     if os.path.exists(out):
@@ -1414,7 +1444,9 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         k = category_key(r.get("url"))
         related = [d for d in by_cat.get(k, []) if d["c"] != code][:4]
         build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code),
-                      (store_hist or {}).get(code, []), reports_by_code.get(code, []))
+                      (store_hist or {}).get(code, []) + [h for h in (community_hist or {}).get(code, [])
+                                                          if plausible_report({"p": h["p"]}, r)],
+                      reports_by_code.get(code, []))
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today)] + [
@@ -1461,7 +1493,8 @@ def main() -> int:
             store_items = json.load(f).get("items", [])
     stats = build(state, load_history("data/history.csv"), meta, "site", store_items=store_items,
                   store_hist=load_store_history("data/store_history.csv"),
-                  community=load_reports(os.environ.get("REPORTS_URL") or SUBSCRIBE_URL))
+                  community=load_reports(os.environ.get("REPORTS_URL") or SUBSCRIBE_URL),
+                  community_hist=load_community_history("data/community_history.csv"))
     print(json.dumps(stats, ensure_ascii=False))
     return 0
 

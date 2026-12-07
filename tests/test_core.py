@@ -440,3 +440,21 @@ def test_scan_page(tmp_path):
 def test_load_reports_failure_is_ignored(monkeypatch):
     assert build_site.load_reports(None) == []
     assert build_site.load_reports("http://127.0.0.1:9/none") == []
+
+
+def test_community_history_merge_and_page(tmp_path):
+    import community_history as ch
+    reps = [{"c": "157668", "p": 799, "o": 999, "e": "2026-11-20", "s": ["中和店"], "k": 1, "t": "2026-11-15"}]
+    rows, added = ch.merge([], reps, "2026-11-15")
+    assert added == 1
+    reps[0].update(k=3, s=["中和店", "內湖店"])
+    rows, added = ch.merge(rows, reps, "2026-11-16")
+    assert added == 0 and rows[0]["count"] == "3" and rows[0]["last_seen"] == "2026-11-16"
+    path = tmp_path / "c.csv"
+    ch.save(str(path), rows)
+    hist = build_site.load_community_history(str(path))
+    assert hist["157668"][0]["a"] == 200
+    box = build_site.store_history_box(hist["157668"], "2026-11-26")
+    assert "網友分享" in box and "$799" in box and "3 人" in box and "已經到期" in box
+    # 還沒到期的不列在紀錄（上方另有分享框）
+    assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-19")
