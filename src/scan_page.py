@@ -203,9 +203,9 @@ SCAN_JS = r"""
     const warn = [];
     if (orig && disc && price && orig - disc !== price) warn.push('原價 − 折扣 ≠ 特價，請再對一次數字。');
     const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-    if (f.end.value && f.end.value < today) warn.push('這張特價牌的特價已經結束，無法分享。');
+    if (f.end.value && f.end.value < today) warn.push('這張特價牌的特價已經結束，無法登錄。');
     const old = src === 'photo' && photoTime && Date.now() - photoTime > 3 * 86400e3;
-    if (old) warn.push('這張照片超過 3 天，只能查看比價，不能分享。');
+    if (old) warn.push('這張照片超過 3 天，只能查看比價，不能登錄。');
     $('#result .lines').innerHTML = '';
     lines.forEach(([t, good], i) => { const p = document.createElement('p'); p.className = i === 0 ? 'verdict-line' + (good ? ' good' : '') : 'fine'; p.textContent = t; $('#result .lines').appendChild(p); });
     $('#result .warn').textContent = warn.join(' ');
@@ -220,7 +220,7 @@ SCAN_JS = r"""
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-      msg('已分享，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的賣場特價紀錄。');
+      msg('已登錄，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的賣場特價紀錄。');
     } catch (e) { msg('送出失敗，請稍後再試。', true); $('#btn-report').disabled = false; }
   });
 })();
@@ -229,19 +229,19 @@ SCAN_JS = r"""
 
 def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     return f"""<div class="wrap"><section class="scan" id="scan" data-url="{esc(subscribe_url)}" data-img="{esc(img_base)}">
-<h1>在賣場看到特價？拍下來分享</h1>
-<p class="lead">拍一張特價牌，系統自動認出商品和價格，不用打字。</p>
+<h1>好市多賣場實價登錄</h1>
+<p class="lead">看到特價拍一張，幫大家登錄；要買之前，先查別人登錄過的價格。系統自動認出商品和價格，不用打字。</p>
 <ul class="perks">
 <li><b>馬上比價</b><span>拍完就知道比線上便宜多少、會員護照有沒有更低價</span></li>
 <li><b>網站幫你記下來</b><span>特價結束後也會留在商品頁的賣場特價紀錄，下次再特價可以對照哪次比較便宜</span></li>
 <li><b>其他會員也看得到</b><span>大家出門前就知道哪家分店有這個特價</span></li>
 </ul>
-<p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「分享特價」。</p>
+<p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「實價登錄」。</p>
 <div class="acts" id="scan-acts">
   <button type="button" class="primary" id="btn-cam">開相機拍特價牌</button>
 </div>
 <p class="alt"><label>或從相簿選剛拍的照片<input id="file" type="file" accept="image/*" hidden></label></p>
-<p class="privacy-line">照片只在你的手機上辨識，不會上傳；分享時不會公開你的任何資料。</p>
+<p class="privacy-line">照片只在你的手機上辨識，不會上傳；登錄時不會公開你的任何資料。</p>
 <div class="cam" id="cam" hidden><video playsinline muted></video><div class="tip">把整張特價牌放進白框裡</div><div class="frame"></div>
   <button type="button" class="shot" aria-label="拍照"></button></div>
 <div class="crop" id="crop" hidden><p>用手指把特價牌框起來</p><canvas></canvas>
@@ -263,8 +263,8 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     </div>
   </form>
   <p class="warn"></p>
-  <p class="consent">分享後會公開顯示商品、價格、期限與分店，不會公開你的任何資料或照片。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
-  <p><button type="button" class="primary" id="btn-report">分享這個特價</button></p>
+  <p class="consent">登錄後會公開顯示商品、價格、期限與分店，不會公開你的任何資料或照片。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
+  <p><button type="button" class="primary" id="btn-report">登錄這個價格</button></p>
 </div>
 </section></div>
 <script>{SCAN_PARSE_JS}</script>

@@ -292,7 +292,7 @@ def plausible_report(rep_: dict, r: dict | None) -> bool:
     return not base or base * 0.2 <= rep_["p"] <= base * 1.2
 
 
-COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌分享，系統自動辨識與檢查，沒有人工查證，僅供參考；"
+COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌登錄，系統自動辨識與檢查，沒有人工查證，僅供參考；"
                   "實際價格、庫存與活動以賣場現場為準。到期自動下架（價格牌沒寫期限的保留 7 天），不會因此寄送通知。")
 
 
@@ -300,7 +300,7 @@ def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool
     end = r["e"][5:].replace("-", "/")
     was = f"（原價 {money(r['o'])}，省 {money(r['o'] - r['p'])}）" if r.get("o") and r["o"] > r["p"] else ""
     stores = "、".join(esc(x) for x in (r.get("s") or [])[:3])
-    meta = f"至 {esc(end)}" + (f"・{stores}" if stores else "") + f"・{int(r.get('k') or 1)} 人分享"
+    meta = f"至 {esc(end)}" + (f"・{stores}" if stores else "") + f"・{int(r.get('k') or 1)} 人登錄"
     item = ""
     if name:
         item = (f"<a href='{root}p/{esc(r['c'])}.html'>{esc(name)}</a> " if link
@@ -313,7 +313,7 @@ def community_box(reports: list[dict]) -> str:
     if not reports:
         return ""
     lis = "".join(_report_line(r) for r in reports[:6])
-    return (f"<div class='chartbox community'><h3>網友分享的賣場特價（僅供參考）</h3><ul>{lis}</ul>"
+    return (f"<div class='chartbox community'><h3>網友登錄的賣場實價（僅供參考）</h3><ul>{lis}</ul>"
             f"<p class='fine'>{COMMUNITY_NOTE}</p></div>")
 
 
@@ -331,7 +331,7 @@ def store_history_box(rows: list[dict], today: str) -> str:
             if r["ch"] == "community":
                 where = "、".join(esc(x) for x in (r.get("st") or [])[:2])
                 who = f"・{where}" if where else ""
-                trs += (f"<tr><td>至 {esc(_md(r['ed']))}<span class='tag-share'>網友分享</span></td>"
+                trs += (f"<tr><td>至 {esc(_md(r['ed']))}<span class='tag-share'>網友登錄</span></td>"
                         f"<td>{money(r['p'])}<span class='fine'>{off}{who}・{int(r.get('k') or 1)} 人</span></td></tr>")
                 continue
             when = f"{r['sd'].replace('-', '/')}–{_md(r['ed'])}" if r["sd"] else f"至 {_md(r['ed'])}"
@@ -339,7 +339,7 @@ def store_history_box(rows: list[dict], today: str) -> str:
             wk = "，平日限定" if r["wk"] else ""
             trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
         body = f"<table class='changes'>{trs}</table>"
-    share_note = ("標「網友分享」的是網友在賣場拍特價牌分享、已經到期的特價，沒有人工查證，僅供參考，"
+    share_note = ("標「網友登錄」的是網友在賣場拍特價牌登錄、已經到期的特價，沒有人工查證，僅供參考，"
                   "各分店不一定相同。" if has_share else "")
     return (f"<div class='chartbox'><h3>賣場特價紀錄</h3>{body}"
             "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
@@ -691,7 +691,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <link rel="stylesheet" href="{root}style.css?v={CSS_VER}">{head_extras()}</head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{brand_mark()}</a>
-<nav><a href="{root}index.html#deals">特價</a><a href="{root}scan.html">分享特價</a><a href="{root}index.html#track">追蹤商品</a><a class="opt" href="{root}index.html#how">怎麼用</a><a class="opt" href="{root}index.html#faq">常見問題</a></nav></div></header>
+<nav><a href="{root}index.html#deals">特價</a><a href="{root}scan.html">實價登錄</a><a href="{root}index.html#track">追蹤商品</a><a class="opt" href="{root}index.html#how">怎麼用</a><a class="opt" href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
 <footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}notify.html" style="color:var(--link);margin-left:8px">特價通知怎麼用</a><a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
 </body></html>"""
@@ -944,8 +944,8 @@ def _share_card(r: dict, today: str) -> str:
     left = (date.fromisoformat(r["e"]) - date.fromisoformat(today)).days
     when = "今天結束" if left < 1 else f"剩 {left} 天"
     stores = "、".join(esc(x) for x in (r.get("s") or [])[:2])
-    who = (f"{stores}・" if stores else "") + f"{int(r.get('k') or 1)} 人分享"
-    inner = (f'<div class="ph">{img}{badge}<span class="flag share">網友分享</span></div>'
+    who = (f"{stores}・" if stores else "") + f"{int(r.get('k') or 1)} 人登錄"
+    inner = (f'<div class="ph">{img}{badge}<span class="flag share">網友登錄</span></div>'
              f'<div class="name">{esc(r["n"])}</div>'
              f'<div class="price{" sale" if pct else ""}">{money(r["p"])}{was_html}</div>'
              f'<div class="meta{" urgent" if left <= 2 else ""}">{when}</div><div class="meta">{who}</div>')
@@ -962,8 +962,8 @@ def community_section(recent: list[dict], today: str = "") -> str:
     ordered = sorted(recent, key=lambda r: -((r["o"] - r["p"]) / r["o"] if r.get("o") and r["o"] > r["p"] else 0))
     cards = "".join(_share_card(r, today) for r in ordered[:8])
     return (f"<div class='wrap'><section class='community-home' id='community'>"
-            f"<div class='head'><h2>網友分享的賣場特價</h2>"
-            f"<a class='more-link' href='scan.html'>在賣場看到特價？拍下來分享 ›</a></div>"
+            f"<div class='head'><h2>網友登錄的賣場實價</h2>"
+            f"<a class='more-link' href='scan.html'>在賣場看到特價？拍一張登錄 ›</a></div>"
             f"<p class='fine'>{COMMUNITY_NOTE}</p><div class='grid'>{cards}</div></section></div>")
 
 
@@ -978,7 +978,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
 <section class="hero">
   <h1>好市多的特價，<br>一次看完。</h1>
   <p>賣場會員護照優惠和線上購物特價，每天清晨自動整理。折多少、什麼時候結束，都寫清楚。</p>
-  <div class="go"><a class="more-link" href="#deals" data-goch="s">看賣場特價 ›</a><a class="more-link" href="#deals" data-goch="o">看線上特價 ›</a><a class="more-link" href="scan.html">在賣場看到特價？拍下來分享 ›</a></div>
+  <div class="go"><a class="more-link" href="#deals" data-goch="s">看賣場特價 ›</a><a class="more-link" href="#deals" data-goch="o">看線上特價 ›</a><a class="more-link" href="scan.html">賣場實價登錄 ›</a></div>
   <ul class="facts">
     <li><b>{n_store:,} 件</b><span>賣場特價{esc(store_note)}</span></li>
     <li><b>{stats['promo']:,} 件</b><span>線上特價</span></li>
@@ -1042,8 +1042,8 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <details><summary>怎麼收到特價通知？</summary><p>在商品頁或上面「追蹤想買的商品」輸入 email，按「通知我」，第一次要到信箱按「確認訂閱」。之後有新特價或再降價就寄信給你，訂閱當下已經在特價的不另外寄，同一個特價只通知一次，一天最多一封。<a href="notify.html">完整說明</a></p></details>
   <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
   <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
-  <details><summary>在賣場看到特價，怎麼分享？</summary><p>用手機打開<a href="scan.html">分享特價</a>，拍下特價牌，系統會自動認出商品編號、原價、折扣和期限，確認後按「分享這個特價」。你也會馬上看到比線上便宜多少、會員護照有沒有更低價。照片只在你的手機上辨識，不會上傳，也不會公開你的任何資料。</p></details>
-  <details><summary>網友分享的特價準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人分享過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的賣場特價紀錄，標示「網友分享」，方便之後比價。各分店不一定都有，實際以賣場現場為準。</p></details>
+  <details><summary>什麼是「實價登錄」？</summary><p>在賣場看到特價，用手機打開<a href="scan.html">實價登錄</a>拍下特價牌，系統會自動認出商品編號、原價、折扣和期限，確認後按「登錄這個價格」。你會馬上看到比線上便宜多少、會員護照有沒有更低價；登錄的價格會留在商品頁，之後大家要買之前都能拿來比價。照片只在你的手機上辨識，不會上傳，也不會公開你的任何資料。</p></details>
+  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的賣場特價紀錄，標示「網友登錄」，方便之後比價。各分店不一定都有，實際以賣場現場為準。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
@@ -1241,8 +1241,8 @@ def privacy_body() -> str:
 <li>地區：資料存放在 Google 的雲端服務（Google 試算表），伺服器可能位於台灣以外。</li>
 <li>對象：只有本站使用。不會出售、出租或提供給第三方；Google 僅提供存放與寄信服務。</li>
 <li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
-<h2>分享賣場特價</h2>
-<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「分享這個特價」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰分享。分享的特價會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與分享人數會保留在商品頁的賣場特價紀錄，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
+<h2>賣場實價登錄</h2>
+<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的賣場特價紀錄，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
 <h2>五、你的權利與行使方式</h2>
 <p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
 <ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>
@@ -1480,8 +1480,8 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         f.write(page(f"特價通知怎麼用｜{SITE_NAME}", notify_help_body(),
                      "好市多特價 email 通知：怎麼訂閱、會收到什麼信、怎麼查看或取消追蹤。", f"{SITE_BASE}/notify.html", ""))
     with open(os.path.join(out, "scan.html"), "w", encoding="utf-8") as f:
-        f.write(page(f"分享賣場特價｜{SITE_NAME}", scan_body(SUBSCRIBE_URL, IMG_BASE, esc),
-                     "在好市多賣場看到特價？拍下特價牌，系統自動辨識，幾秒就能分享給其他會員，還能比對線上價格與會員護照。", f"{SITE_BASE}/scan.html", ""))
+        f.write(page(f"好市多賣場實價登錄｜{SITE_NAME}", scan_body(SUBSCRIBE_URL, IMG_BASE, esc),
+                     "好市多賣場實價登錄：看到特價拍一張，系統自動辨識並保存；要買之前，先查網友登錄過的賣場價格。", f"{SITE_BASE}/scan.html", ""))
     with open(os.path.join(out, "style.css"), "w", encoding="utf-8") as f:
         f.write(CSS)
     open(os.path.join(out, ".nojekyll"), "w").close()
