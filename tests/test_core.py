@@ -458,3 +458,15 @@ def test_community_history_merge_and_page(tmp_path):
     assert "網友登錄" in box and "$799" in box and "3 人" in box and "已經到期" in box
     # 還沒到期的不列在紀錄（上方另有分享框）
     assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-19")
+
+
+def test_build_ref():
+    state = {"157668": {"price": 999, "base_price": 999}}
+    store_hist = {"157668": [{"ch": "store", "p": 749.0, "ed": "2026-11-20", "sd": "2026-11-01"},
+                             {"ch": "store", "p": 699.0, "ed": "2026-12-20", "sd": "2026-12-01"}]}
+    comm_hist = {"157668": [{"p": 799.0, "ed": "2026-11-10", "k": 2, "st": ["中和店"]},
+                            {"p": 9.0, "ed": "2026-11-11", "k": 1, "st": []}]}   # 不合理的價格略過
+    active = [{"c": "157668", "p": 779, "e": "2026-12-10", "k": 1, "s": ["內湖店"]}]
+    ref = build_site.build_ref(state, store_hist, active, comm_hist, "2026-12-01")
+    assert ref["157668"]["m"] == [749, "2026-11-20"]          # 只看已結束的會員護照期別
+    assert ref["157668"]["u"] == [[779, "2026-12-10", 1, "內湖店", 1], [799, "2026-11-10", 2, "中和店", 0]]

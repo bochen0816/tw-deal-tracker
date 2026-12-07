@@ -967,6 +967,28 @@ def community_section(recent: list[dict], today: str = "") -> str:
             f"<p class='fine'>{COMMUNITY_NOTE}</p><div class='grid'>{cards}</div></section></div>")
 
 
+def build_ref(state: dict, store_hist: dict, community: list[dict], community_hist: dict, today: str) -> dict:
+    """實價登錄比價用：{編號: {"m": [會員護照過去最低價, 結束日], "u": [[價格, 到期日, 人數, 分店, 進行中]]}}。"""
+    ref: dict[str, dict] = {}
+    for code, rows in (store_hist or {}).items():
+        past = [h for h in rows if h["ch"] == "store" and h["ed"] < today]
+        if code in state and past:
+            low = min(past, key=lambda h: (h["p"], h["ed"]))
+            ref.setdefault(code, {})["m"] = [int(low["p"]), low["ed"]]
+    users: dict[str, dict] = defaultdict(dict)
+    for code, rows in (community_hist or {}).items():
+        for h in rows:
+            if plausible_report({"p": h["p"]}, state.get(code)):
+                users[code][(int(h["p"]), h["ed"])] = [int(h["p"]), h["ed"], h.get("k") or 1, " ".join(h.get("st") or []), 0]
+    for rep_ in community or []:
+        if rep_.get("e", "") >= today and plausible_report(rep_, state.get(rep_["c"])):
+            users[rep_["c"]][(int(rep_["p"]), rep_["e"])] = [int(rep_["p"]), rep_["e"], int(rep_.get("k") or 1),
+                                                           " ".join(rep_.get("s") or []), 1]
+    for code, d in users.items():
+        ref.setdefault(code, {})["u"] = sorted(d.values(), key=lambda x: x[1], reverse=True)[:6]
+    return ref
+
+
 def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recent: list[dict] | None = None) -> None:
     """deals 包含線上（ch=o）與賣場（ch=s）特價。"""
     date_show = meta.get("date_tw", "").replace("-", "/")
@@ -1469,6 +1491,9 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
             f.write(host + "\n")
     with open(os.path.join(out, "lookup.json"), "w", encoding="utf-8") as f:
         json.dump(build_lookup(state, store + deals, today), f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "ref.json"), "w", encoding="utf-8") as f:
+        json.dump(build_ref(state, store_hist or {}, community or [], community_hist or {}, today), f,
+                  ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "deals.json"), "w", encoding="utf-8") as f:
         json.dump(deals_for_notify(store + deals), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "status.json"), "w", encoding="utf-8") as f:
