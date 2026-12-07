@@ -463,7 +463,7 @@ a{color:inherit;text-decoration:none}
 /* 頂端列 */
 .nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:48px}
-.brand{display:inline-flex;align-items:center;gap:8px;color:#2b2b26;text-decoration:none}
+.brand{flex:none;display:inline-flex;align-items:center;gap:8px;color:#2b2b26;text-decoration:none}
 .brand .mark{width:26px;height:26px;flex:none;display:block}
 .brand .en{font-family:'Nunito','Helvetica Neue',Arial,sans-serif;font-weight:800;font-size:22px;letter-spacing:-.02em;line-height:1}
 .brand .dot{display:inline-block;width:.24em;height:.24em;border-radius:50%;background:#86965b;margin-left:.05em}
@@ -633,6 +633,12 @@ table.changes td:last-child{text-align:right}
 .nav nav a{margin-left:16px}
 .head h2{font-size:26px}
 }
+@media (max-width:560px){
+.nav nav{white-space:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:4px}
+.nav nav a{margin-left:10px}
+.nav nav a.opt{display:none}
+.brand{gap:5px}.brand .mark{width:24px;height:24px}.brand .en{font-size:18px}.brand .zh{letter-spacing:.04em;padding-left:5px}
+}
 @media (prefers-reduced-motion:reduce){.ph img{transition:none}.card:hover .ph img{transform:none}}
 """
 
@@ -685,7 +691,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <link rel="stylesheet" href="{root}style.css?v={CSS_VER}">{head_extras()}</head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{brand_mark()}</a>
-<nav><a href="{root}index.html#deals">特價</a><a href="{root}scan.html">分享特價</a><a href="{root}index.html#track">追蹤商品</a><a href="{root}index.html#how">怎麼用</a><a href="{root}index.html#faq">常見問題</a></nav></div></header>
+<nav><a href="{root}index.html#deals">特價</a><a href="{root}scan.html">分享特價</a><a href="{root}index.html#track">追蹤商品</a><a class="opt" href="{root}index.html#how">怎麼用</a><a class="opt" href="{root}index.html#faq">常見問題</a></nav></div></header>
 <main>{body}</main>
 <footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}notify.html" style="color:var(--link);margin-left:8px">特價通知怎麼用</a><a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a></p></div></footer>
 </body></html>"""
