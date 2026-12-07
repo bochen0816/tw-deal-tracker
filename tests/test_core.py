@@ -411,8 +411,8 @@ def test_community_reports(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    box = page.split("網友登錄的賣場實價（僅供參考）")[1].split("</div>")[0]
-    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人登錄" in box
+    box = page.split("網友實價登錄（僅供參考）")[1].split("</div>")[0]
+    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人" in box and "進行中" in box
     assert "<b>、" not in box and "&lt;b&gt;" in box and "$1<" not in box and "11/20" not in box
     assert "以賣場現場為準" in page
     idx = (out / "index.html").read_text(encoding="utf-8")
@@ -421,7 +421,8 @@ def test_community_reports(tmp_path):
     assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
-    assert "網友登錄的賣場實價（僅供參考）" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    p2 = (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友實價登錄（僅供參考）" in p2 and "還沒有人登錄這件" in p2   # 沒資料也顯示
     assert "網友登錄的賣場實價" not in (out2 / "index.html").read_text(encoding="utf-8")
 
 
@@ -454,10 +455,9 @@ def test_community_history_merge_and_page(tmp_path):
     ch.save(str(path), rows)
     hist = build_site.load_community_history(str(path))
     assert hist["157668"][0]["a"] == 200
-    box = build_site.store_history_box(hist["157668"], "2026-11-26")
-    assert "網友登錄" in box and "$799" in box and "3 人" in box and "已經到期" in box
-    # 還沒到期的不列在紀錄（上方另有分享框）
-    assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-19")
+    box = build_site.community_box([], hist["157668"], "2026-11-26")
+    assert "$799" in box and "3 人" in box and "已結束" in box and "省 $200" in box
+    assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-26")   # 官方紀錄不混入
 
 
 def test_build_ref():

@@ -249,7 +249,7 @@ SCAN_JS = r"""
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-      msg('已登錄，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的賣場特價紀錄。');
+      msg('已登錄，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的網友實價登錄。');
     } catch (e) { msg('送出失敗，請稍後再試。', true); $('#btn-report').disabled = false; }
   });
 })();
@@ -262,7 +262,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
 <p class="lead">看到特價拍一張，幫大家登錄；要買之前，先查別人登錄過的價格。系統自動認出商品和價格，不用打字。</p>
 <ul class="perks">
 <li><b>馬上比價</b><span>拍完分兩邊比：跟官網（線上價、會員護照）比，也跟網友登錄過的價格比</span></li>
-<li><b>網站幫你記下來</b><span>特價結束後也會留在商品頁的賣場特價紀錄，下次再特價可以對照哪次比較便宜</span></li>
+<li><b>網站幫你記下來</b><span>特價結束後也會留在商品頁的「網友實價登錄」，下次再特價可以對照哪次比較便宜</span></li>
 <li><b>其他會員也看得到</b><span>大家出門前就知道哪家分店有這個特價</span></li>
 </ul>
 <p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「實價登錄」。</p>

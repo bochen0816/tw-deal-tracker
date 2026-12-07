@@ -292,8 +292,8 @@ def plausible_report(rep_: dict, r: dict | None) -> bool:
     return not base or base * 0.2 <= rep_["p"] <= base * 1.2
 
 
-COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌登錄，系統自動辨識與檢查，沒有人工查證，僅供參考；"
-                  "實際價格、庫存與活動以賣場現場為準。到期自動下架（價格牌沒寫期限的保留 7 天），不會因此寄送通知。")
+COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌登錄，系統自動辨識與檢查，沒有人工查證，可能有誤，僅供參考；"
+                  "各分店不一定相同，實際價格、庫存與活動以賣場現場為準。不會因此寄送通知。")
 
 
 def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool = True) -> str:
@@ -308,42 +308,49 @@ def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool
     return f"<li>{item}<b>{money(r['p'])}</b><span class='fine'>{was} {meta}</span></li>"
 
 
-def community_box(reports: list[dict]) -> str:
-    """商品頁：網友回報（僅供參考）。沒有回報就不顯示。"""
-    if not reports:
-        return ""
-    lis = "".join(_report_line(r) for r in reports[:6])
-    return (f"<div class='chartbox community'><h3>網友登錄的賣場實價（僅供參考）</h3><ul>{lis}</ul>"
+def community_box(reports: list[dict], past: list[dict] | None = None, today: str = "") -> str:
+    """商品頁「網友實價登錄」：進行中＋已到期的網友登錄，和官方紀錄分開。沒有資料也顯示，邀請登錄。"""
+    rows = [dict(r, live=True) for r in reports]
+    seen = {(int(r["p"]), r["e"]) for r in reports}
+    for h in past or []:
+        if h["ed"] < today and (int(h["p"]), h["ed"]) not in seen:
+            rows.append({"p": h["p"], "o": h.get("b"), "e": h["ed"], "s": h.get("st") or [], "k": h.get("k") or 1,
+                         "live": False})
+    rows.sort(key=lambda r: r["e"], reverse=True)
+    if not rows:
+        body = ("<p class='fine'>還沒有人登錄這件的賣場價格。</p>"
+                "<p><a class='more-link' href='../scan.html'>在賣場看到這件特價？拍一張登錄 ›</a></p>")
+    else:
+        trs = ""
+        for r in rows[:12]:
+            when = f"至 {_md(r['e'])}" + ("（進行中）" if r["live"] else "（已結束）")
+            off = f"，省 {money(r['o'] - r['p'])}" if r.get("o") and r["o"] > r["p"] else ""
+            where = "、".join(esc(x) for x in (r.get("s") or [])[:2])
+            trs += (f"<tr><td>{esc(when)}</td><td>{money(r['p'])}<span class='fine'>{off}"
+                    f"{'・' + where if where else ''}・{int(r.get('k') or 1)} 人</span></td></tr>")
+        body = (f"<table class='changes'>{trs}</table>"
+                "<p><a class='more-link' href='../scan.html'>在賣場看到特價？拍一張登錄 ›</a></p>")
+    return (f"<div class='chartbox community'><h3>網友實價登錄（僅供參考）</h3>{body}"
             f"<p class='fine'>{COMMUNITY_NOTE}</p></div>")
 
 
 def store_history_box(rows: list[dict], today: str) -> str:
-    """賣場特價紀錄：會員護照每一期，加上已到期的網友分享（標「網友分享」）。進行中的分享在上方另一框。"""
-    rows = [r for r in rows if r["ch"] == "store" or (r["ch"] == "community" and r["ed"] < today)]
-    rows.sort(key=lambda r: (r["ed"], r["sd"]), reverse=True)
-    has_share = any(r["ch"] == "community" for r in rows)
+    """賣場特價紀錄（官方）：會員護照每一期。網友登錄另有一框，不混在一起。"""
+    rows = sorted([r for r in rows if r["ch"] == "store"], key=lambda r: (r["ed"], r["sd"]), reverse=True)
     if not rows:
         body = "<p class='fine'>本站開始記錄以來，這件還沒上過會員護照的賣場特價。</p>"
     else:
         trs = ""
         for r in rows[:12]:
-            off = f"，省 {money(r['a'])}" if r.get("a") else ""
-            if r["ch"] == "community":
-                where = "、".join(esc(x) for x in (r.get("st") or [])[:2])
-                who = f"・{where}" if where else ""
-                trs += (f"<tr><td>至 {esc(_md(r['ed']))}<span class='tag-share'>網友登錄</span></td>"
-                        f"<td>{money(r['p'])}<span class='fine'>{off}{who}・{int(r.get('k') or 1)} 人</span></td></tr>")
-                continue
             when = f"{r['sd'].replace('-', '/')}–{_md(r['ed'])}" if r["sd"] else f"至 {_md(r['ed'])}"
             tag = "（進行中）" if r["sd"] and r["sd"] <= today <= r["ed"] else ("（即將開始）" if r["sd"] > today else "")
+            off = f"，省 {money(r['a'])}" if r.get("a") else ""
             wk = "，平日限定" if r["wk"] else ""
             trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
         body = f"<table class='changes'>{trs}</table>"
-    share_note = ("標「網友登錄」的是網友在賣場拍特價牌登錄、已經到期的特價，沒有人工查證，僅供參考，"
-                  "各分店不一定相同。" if has_share else "")
     return (f"<div class='chartbox'><h3>賣場特價紀錄</h3>{body}"
             "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
-            f"本站從 2026/11/30 開始保存。{share_note}</p></div>")
+            "本站從 2026/11/30 開始保存。</p></div>")
 
 
 def load_history(path: str) -> dict[str, list[tuple[str, float]]]:
@@ -1065,7 +1072,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
   <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
   <details><summary>什麼是「實價登錄」？</summary><p>在賣場看到特價，用手機打開<a href="scan.html">實價登錄</a>拍下特價牌，系統會自動認出商品編號、原價、折扣和期限，確認後按「登錄這個價格」。你會馬上看到比線上便宜多少、會員護照有沒有更低價；登錄的價格會留在商品頁，之後大家要買之前都能拿來比價。照片只在你的手機上辨識，不會上傳，也不會公開你的任何資料。</p></details>
-  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的賣場特價紀錄，標示「網友登錄」，方便之後比價。各分店不一定都有，實際以賣場現場為準。</p></details>
+  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的「網友實價登錄」，和官方紀錄分開，方便之後比價。各分店不一定都有，實際以賣場現場為準。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
@@ -1264,7 +1271,7 @@ def privacy_body() -> str:
 <li>對象：只有本站使用。不會出售、出租或提供給第三方；Google 僅提供存放與寄信服務。</li>
 <li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
 <h2>賣場實價登錄</h2>
-<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的賣場特價紀錄，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
+<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的「網友實價登錄」，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
 <h2>五、你的權利與行使方式</h2>
 <p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
 <ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>
@@ -1341,7 +1348,8 @@ def product_jsonld(code: str, r: dict, today: str, now: datetime, store_deal: di
 
 def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str, now: datetime,
                   out_dir: str, related: list[dict], store_deal: dict | None = None,
-                  store_hist: list[dict] | None = None, reports: list[dict] | None = None) -> None:
+                  store_hist: list[dict] | None = None, reports: list[dict] | None = None,
+                  past_reports: list[dict] | None = None) -> None:
     price, base = r.get("price"), r.get("base_price")
     end = parse_utc(r.get("promo_end"))
     promo_active = bool(r.get("promo_amount")) and (end is None or end > now)
@@ -1397,9 +1405,10 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 </div>
 <section class="verdict">
   <div><h2>現在買划算嗎？</h2><p class="say">{esc(say)}</p><ul>{pts}</ul></div>
-  <div class="hists">{community_box(reports or [])}{store_history_box(shist, today)}
+  <div class="hists">{store_history_box(shist, today)}
   <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
-    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div></div>
+    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>
+  {community_box(reports or [], past_reports, today)}</div>
 </section>
 {rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""
     desc = f"{r.get('name')} 目前 {money(price)}。{say}。附每日價格紀錄。"
@@ -1472,9 +1481,8 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         k = category_key(r.get("url"))
         related = [d for d in by_cat.get(k, []) if d["c"] != code][:4]
         build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code),
-                      (store_hist or {}).get(code, []) + [h for h in (community_hist or {}).get(code, [])
-                                                          if plausible_report({"p": h["p"]}, r)],
-                      reports_by_code.get(code, []))
+                      (store_hist or {}).get(code, []), reports_by_code.get(code, []),
+                      [h for h in (community_hist or {}).get(code, []) if plausible_report({"p": h["p"]}, r)])
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today)] + [
