@@ -398,3 +398,63 @@ def test_notify_help_page(tmp_path):
     assert 'href="notify.html#manage"' in idx and "沒收到確認信怎麼辦" in idx
     assert "notify.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
     assert "notify.html#manage" in (out / "privacy.html").read_text(encoding="utf-8")
+
+
+def test_community_reports(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    base = state["157668"].get("base_price") or state["157668"]["price"]
+    p = round(base * 0.8)
+    reps = [{"c": "157668", "n": "", "o": base, "a": base - p, "p": p, "e": "2026-12-06", "s": ["內湖店", "<b>"], "k": 2, "t": "2026-11-25", "cam": True},
+            {"c": "157668", "p": 1, "e": "2026-12-06", "k": 1, "t": "2026-11-25"},                 # 價格離譜：不顯示
+            {"c": "157668", "p": p, "e": "2026-11-20", "k": 1, "t": "2026-11-19"},                 # 已過期：不顯示
+            {"c": "164647", "n": "DYSON AIR PURIFIER", "o": 10999, "a": 1700, "p": 9299, "e": "2026-12-06", "s": [], "k": 1, "t": "2026-11-25"}]
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps)
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    box = page.split("網友登錄的賣場實價（僅供參考）")[1].split("</div>")[0]
+    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人登錄" in box
+    assert "<b>、" not in box and "&lt;b&gt;" in box and "$1<" not in box and "11/20" not in box
+    assert "以賣場現場為準" in page
+    idx = (out / "index.html").read_text(encoding="utf-8")
+    assert "網友登錄的賣場實價" in idx and "p/157668.html" in idx
+    assert idx.count("flag share") >= 2 and "class=\"card\"" in idx
+    assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
+    out2 = tmp_path / "s2"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
+    assert "網友登錄的賣場實價（僅供參考）" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友登錄的賣場實價" not in (out2 / "index.html").read_text(encoding="utf-8")
+
+
+def test_scan_page(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    page = (out / "scan.html").read_text(encoding="utf-8")
+    for x in ["好市多賣場實價登錄", "登錄這個價格", "btn-cam", 'type="file"', "parseTag", "tesseract.js@7.0.0", "a: 'report'", "不會上傳", "僅供參考"]:
+        assert x in page, x
+    assert 'href="scan.html"' in (out / "index.html").read_text(encoding="utf-8")
+    assert "scan.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
+    assert "賣場實價登錄" in (out / "privacy.html").read_text(encoding="utf-8")
+
+
+def test_load_reports_failure_is_ignored(monkeypatch):
+    assert build_site.load_reports(None) == []
+    assert build_site.load_reports("http://127.0.0.1:9/none") == []
+
+
+def test_community_history_merge_and_page(tmp_path):
+    import community_history as ch
+    reps = [{"c": "157668", "p": 799, "o": 999, "e": "2026-11-20", "s": ["中和店"], "k": 1, "t": "2026-11-15"}]
+    rows, added = ch.merge([], reps, "2026-11-15")
+    assert added == 1
+    reps[0].update(k=3, s=["中和店", "內湖店"])
+    rows, added = ch.merge(rows, reps, "2026-11-16")
+    assert added == 0 and rows[0]["count"] == "3" and rows[0]["last_seen"] == "2026-11-16"
+    path = tmp_path / "c.csv"
+    ch.save(str(path), rows)
+    hist = build_site.load_community_history(str(path))
+    assert hist["157668"][0]["a"] == 200
+    box = build_site.store_history_box(hist["157668"], "2026-11-26")
+    assert "網友登錄" in box and "$799" in box and "3 人" in box and "已經到期" in box
+    # 還沒到期的不列在紀錄（上方另有分享框）
+    assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-19")

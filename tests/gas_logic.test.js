@@ -114,3 +114,20 @@ test('寄測試信：依 email（可部分）、商品編號或留白挑商品',
   assert.ok(L.pickTestItems('bob@y.com', subs, deals).note.includes('改用今天的特價'));
   assert.ok(L.pickTestItems('nobody', subs, deals).error.includes('找不到'));
 });
+
+test('網友回報：檢查規則', () => {
+  const T = '2026-12-04';
+  const ok = L.validateReport({code: '143848', original: '8,899', discount: 2200, price: 6699, end: '2026-12-06', store: '內湖店', src: 'camera'}, T);
+  assert.ok(ok.ok);
+  assert.deepStrictEqual(ok.rec, {code: '143848', name: '', original: 8899, discount: 2200, price: 6699, end: '2026-12-06', store: '內湖店', src: 'camera'});
+  assert.strictEqual(L.validateReport({code: '143848', original: 8899, discount: 2000, price: 6699}, T).error, 'price_mismatch');
+  assert.strictEqual(L.validateReport({code: '143848', price: 6699, end: '2016-12-06'}, T).error, 'expired');   // 十年前的照片
+  assert.strictEqual(L.validateReport({code: '143848', price: 6699, end: '2027-12-06'}, T).error, 'bad_date');
+  assert.strictEqual(L.validateReport({code: 'abc', price: 6699}, T).error, 'bad_code');
+  assert.strictEqual(L.validateReport({code: '143848', price: 0}, T).error, 'bad_price');
+  const noEnd = L.validateReport({code: '143848', original: 8899, price: 6699, store: '<b>店', src: 'x'}, T).rec;
+  assert.strictEqual(noEnd.end, '2026-12-11');       // 沒有期限：保留 7 天
+  assert.strictEqual(noEnd.discount, 2200);          // 有原價沒折扣：自動算
+  assert.strictEqual(noEnd.store, 'b店');            // 去掉 HTML 字元
+  assert.strictEqual(noEnd.src, 'photo');
+});

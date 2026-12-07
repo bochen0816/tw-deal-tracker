@@ -228,9 +228,56 @@ function renderEmail(items, opts) {
   return {subject: subject, html: html, text: text};
 }
 
+/* ===== 網友回報（拍價格牌）===== */
+var REPORT_KEEP_DAYS = 7;      // 價格牌沒有期限時保留幾天
+var REPORT_MAX_AHEAD = 60;     // 期限最多幾天後（防亂填）
+var REPORTS_PER_DAY = 300;     // 全站每天最多收幾筆
+var REPORTS_PER_CODE_DAY = 10; // 同一件商品每天最多收幾筆
+
+function addDays_(ymd, n) {
+  var d = new Date(ymd + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function toInt_(v) {
+  if (v === null || v === undefined || v === '') return null;
+  var n = Number(String(v).replace(/[,\s]/g, ''));
+  return isFinite(n) && Math.floor(n) === n ? n : NaN;
+}
+
+/**
+ * 檢查一筆回報；today 為台灣日期 YYYY-MM-DD。
+ * 回傳 {ok:true, rec} 或 {ok:false, error}。rec 只含公開顯示需要的欄位，不含任何個人資料。
+ */
+function validateReport(b, today) {
+  var code = String(b.code || '').trim();
+  if (!validCode(code)) return {ok: false, error: 'bad_code'};
+  var price = toInt_(b.price), original = toInt_(b.original), discount = toInt_(b.discount);
+  if (!(price > 0 && price <= 500000)) return {ok: false, error: 'bad_price'};
+  if (isNaN(original) || isNaN(discount)) return {ok: false, error: 'bad_price'};
+  if (original !== null && discount !== null && original - discount !== price) return {ok: false, error: 'price_mismatch'};
+  if (original !== null && original < price) return {ok: false, error: 'price_mismatch'};
+  var end = String(b.end || '').trim();
+  if (end) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return {ok: false, error: 'bad_date'};
+    if (end < today) return {ok: false, error: 'expired'};
+    if (end > addDays_(today, REPORT_MAX_AHEAD)) return {ok: false, error: 'bad_date'};
+  } else {
+    end = addDays_(today, REPORT_KEEP_DAYS);
+  }
+  var store = String(b.store || '').replace(/[<>"'&\s]/g, '').slice(0, 10);
+  var name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60);
+  var src = b.src === 'camera' ? 'camera' : 'photo';
+  return {ok: true, rec: {code: code, name: name, original: original, discount: discount === null && original !== null ? original - price : discount,
+                          price: price, end: end, store: store, src: src}};
+}
+
+function reportKey(rec) { return rec.code + '|' + rec.price + '|' + rec.end; }
+
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
-    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, addDays_: addDays_,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }

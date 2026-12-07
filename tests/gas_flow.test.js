@@ -220,3 +220,21 @@ test('分頁保護：三個分頁都是「修改前警告」，重複執行不�
     assert.strictEqual(env.sheets[n].prot[0].warn, true, n);
   }
 });
+
+test('網友回報：收件、合併、公開清單、上限、清理', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  const send = b => env.ctx.doPost({postData: {contents: JSON.stringify(Object.assign({a: 'report'}, b))}});
+  const today = env.ctx.todayTw_(), end = env.ctx.addDays_(today, 2);
+  assert.deepStrictEqual(send({code: '143848', original: 8899, discount: 2200, price: 6699, end, store: '內湖店', src: 'camera'}), {ok: true});
+  assert.deepStrictEqual(send({code: '143848', original: 8899, discount: 2200, price: 6699, end, store: '北投店'}), {ok: true, merged: true});
+  assert.strictEqual(send({code: '143848', price: 6699, end: '2016-12-06'}).error, 'expired');
+  const list = env.ctx.doGet({parameter: {a: 'reports'}}).items;
+  assert.strictEqual(list.length, 1);
+  assert.deepStrictEqual([list[0].c, list[0].p, list[0].e, list[0].k, list[0].s, list[0].cam], ['143848', 6699, end, 2, ['內湖店', '北投店'], true]);
+  assert.ok(!JSON.stringify(list).includes('@'));   // 公開清單沒有任何 email
+  for (let i = 0; i < 12; i++) send({code: '555555', price: 100 + i});
+  assert.strictEqual(env.sheets.reports.rows.filter(r => r[1] === '555555').length, 10);   // 同一件每天最多 10 筆
+  env.tick(5 * 86400e3);
+  env.ctx.pruneReports_();
+  assert.strictEqual(env.sheets.reports.rows.filter(r => r[1] === '143848').length, 0);   // 過期自動刪除
+});
