@@ -1,0 +1,23 @@
+name: probe-mvm-img
+# 試作用（完成後刪除）：切會員護照商品照片，結果推到 probe-mvm-img 分支
+on:
+  push:
+    branches: [preview]
+    paths: ["tools/probe_mvm_img.py", ".github/workflows/probe-mvm-img.yml"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q requests pdfplumber
+      - run: python tools/probe_mvm_img.py
+      - run: |
+          git config user.name probe; git config user.email probe@users.noreply.github.com
+          git checkout --orphan probe-mvm-img
+          git rm -rq --cached . ; git add -f probe
+          git commit -qm "probe images" && git push -f origin probe-mvm-img
