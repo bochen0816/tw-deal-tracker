@@ -57,7 +57,7 @@ test('通知信：主旨寫價格、照片、比價、看價格紀錄按鈕、�
   assert.ok(m.html.includes('看價格紀錄和比價') && m.html.includes('https://site/p/162416.html?ref=mail'));
   assert.ok(m.html.includes('同類也在特價') && m.html.includes('BRITA 濾水壺') && m.html.includes('看今天全部特價'));
   assert.ok(m.html.includes('https://site/my.html?a=unsub&amp;t=tok-1&amp;c=162416') && !m.html.includes('https://app') && m.html.includes('a=unsuball'));
-  assert.ok(m.html.includes('非好市多官方') && m.html.includes('/privacy.html'));
+  assert.ok(m.html.includes('非官方網站') && m.html.includes('/privacy.html') && m.html.includes('#86965b'));
   assert.ok(m.text.includes('看價格紀錄和比價：https://site/p/162416.html?ref=mail'));
   const multi = L.renderEmail([{code: '1', deals: [store]}, {code: '2', deals: [online]}], {siteBase: 's', token: 't', appUrl: 'a', senderName: 'x', test: true});
   assert.ok(multi.subject.startsWith('[測試] ') && multi.subject.includes('等 2 件特價'));
@@ -165,4 +165,16 @@ test('recaptchaPassed：成功、動作相符、分數夠高才算通過', () =>
   assert.ok(!L.recaptchaPassed({success: true, action: 'login', score: 0.9}, 'feedback'));
   assert.ok(!L.recaptchaPassed({success: false}, 'feedback'));
   assert.ok(!L.recaptchaPassed(null, 'feedback'));
+});
+
+test('確認信與追蹤清單信：網站風格版型、連結指向 my.html、品名防注入', () => {
+  const opts = {siteBase: 'https://site', senderName: '先別買', myUrl: 'https://site/my.html', token: 'tok 1'};
+  const c = L.renderConfirmEmail('咖啡機<b>', opts);
+  assert.strictEqual(c.subject, '請確認特價通知（咖啡機<b>）');
+  assert.ok(c.html.includes('#86965b') && c.html.includes('waitbuy') && c.html.includes('確認訂閱'));
+  assert.ok(c.html.includes('https://site/my.html?a=confirm&amp;t=tok%201') && c.html.includes('咖啡機&lt;b&gt;'));
+  assert.ok(!c.html.includes('script.google') && c.text.includes('https://site/my.html?a=confirm&t=tok%201'));
+  const m = L.renderManageEmail(['炒鍋', '咖啡機'], opts);
+  assert.ok(m.html.includes('炒鍋') && m.html.includes('查看或取消追蹤') && m.html.includes('my.html?a=manage'));
+  assert.ok(L.renderManageEmail([], opts).html.includes('目前沒有追蹤任何商品'));
 });

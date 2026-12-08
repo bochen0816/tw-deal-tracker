@@ -166,10 +166,82 @@ function pickTestItems(query, subs, dealsByCode) {
   return {items: items, email: email, note: email + ' 追蹤 ' + codes.length + ' 件，其中 ' + items.length + ' 件現在有特價。'};
 }
 
+/* ===== 信件共用版型（跟網站一致：橄欖綠 logo、灰底白卡片、圓角按鈕）===== */
+var MAIL_FONT = "font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif";
+
+/** 圓角按鈕；dark=true 是黑色（同網站「通知我」），否則藍色（同網站主要連結按鈕）。 */
+function mailButton(href, label, dark) {
+  return '<a href="' + escapeHtml(href) + '" style="display:inline-block;background:' + (dark ? '#1d1d1f' : '#0071e3') +
+    ';color:#ffffff;padding:12px 26px;border-radius:980px;text-decoration:none;font-size:16px;font-weight:600">' + escapeHtml(label) + '</a>';
+}
+
+/**
+ * 包住信件內容：上方 logo（用表格與色塊畫，不靠圖片，信箱一定看得到）、中間白色卡片、下方說明與連結。
+ * opts: {siteBase, senderName, preheader, footerLinks: [[文字, 網址], ...]}
+ */
+function mailShell(inner, opts) {
+  var site = opts.siteBase, name = opts.senderName || '先別買';
+  var bar = '<span style="display:inline-block;width:4px;height:13px;background:#ffffff;border-radius:2px;margin:0 1.5px;vertical-align:middle"></span>';
+  var logo = '<table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
+    '<td style="width:30px;height:30px;background:#86965b;border-radius:9px;text-align:center;vertical-align:middle;line-height:30px">' + bar + bar + '</td>' +
+    '<td style="padding-left:9px;' + MAIL_FONT + ';font-size:21px;font-weight:800;color:#1d1d1f;letter-spacing:-.02em">waitbuy<span style="color:#86965b">.</span></td>' +
+    '<td style="padding-left:10px;' + MAIL_FONT + ';font-size:14px;font-weight:600;color:#1d1d1f;border-left:1px solid #d2d2d7">&nbsp;&nbsp;' + escapeHtml(name) + '</td>' +
+    '</tr></table>';
+  var links = (opts.footerLinks || []).concat([['隱私權說明', site + '/privacy.html']]).map(function (l) {
+    return '<a href="' + escapeHtml(l[1]) + '" style="color:#0066cc;text-decoration:none">' + escapeHtml(l[0]) + '</a>';
+  }).join('　');
+  return '<div style="display:none;max-height:0;overflow:hidden">' + escapeHtml(opts.preheader || '') + '</div>' +
+    '<div style="background:#f5f5f7;padding:24px 12px;' + MAIL_FONT + ';color:#1d1d1f">' +
+    '<div style="max-width:560px;margin:0 auto">' +
+    '<a href="' + escapeHtml(site + '/?ref=mail') + '" style="text-decoration:none;display:inline-block;margin:0 0 16px 4px">' + logo + '</a>' +
+    '<div style="background:#ffffff;border-radius:18px;padding:28px 24px;font-size:16px;line-height:1.6">' + inner + '</div>' +
+    '<div style="font-size:12px;color:#86868b;line-height:1.8;padding:16px 8px 0">' +
+    '價格以好市多官網與賣場現場為準。' + escapeHtml(name) + '為個人製作的非官方網站，與好市多（Costco）無關。<br>' + links + '</div>' +
+    '</div></div>';
+}
+
+/** 確認信（訂閱後寄出）。 */
+function renderConfirmEmail(name, opts) {
+  var link = opts.myUrl + '?a=confirm&t=' + encodeURIComponent(opts.token);
+  var manage = opts.myUrl + '?a=manage&t=' + encodeURIComponent(opts.token);
+  var inner = '<div style="font-size:14px;color:#6e6e73;margin-bottom:6px">最後一步</div>' +
+    '<div style="font-size:24px;font-weight:700;line-height:1.3;margin-bottom:14px">確認你的特價通知</div>' +
+    '<div>你在「' + escapeHtml(opts.senderName) + '」訂閱了這件商品的特價通知：</div>' +
+    '<div style="background:#f5f5f7;border-radius:12px;padding:12px 16px;margin:12px 0 20px;font-weight:600">' + escapeHtml(name) + '</div>' +
+    '<div style="margin-bottom:22px">' + mailButton(link, '確認訂閱', true) + '</div>' +
+    '<div style="font-size:14px;color:#6e6e73">確認後，下次特價或再降價就會寄信給你。之後要查看或取消：' +
+    '<a href="' + escapeHtml(manage) + '" style="color:#0066cc">管理我的追蹤</a>（請保留這封信）。</div>' +
+    '<div style="font-size:13px;color:#86868b;margin-top:14px">如果不是你訂閱的，忽略這封信就好；7 天內沒有確認，這筆資料會自動刪除。</div>';
+  return {
+    subject: '請確認特價通知（' + (name || '好市多商品') + '）',
+    html: mailShell(inner, {siteBase: opts.siteBase, senderName: opts.senderName, preheader: '按一下「確認訂閱」，之後有新特價就會通知你'}),
+    text: '你在「' + opts.senderName + '」訂閱了這件商品的特價通知：' + name +
+      '\n\n請開啟下面的連結確認，之後有新特價或再降價就會寄信給你：\n' + link + '\n\n之後要查看或取消追蹤：' + manage +
+      '\n\n如果不是你訂閱的，忽略這封信就好；7 天內沒有確認，這筆資料會自動刪除。',
+  };
+}
+
+/** 追蹤清單信（在網站輸入 email 要求查看時寄出）。 */
+function renderManageEmail(names, opts) {
+  var link = opts.myUrl + '?a=manage&t=' + encodeURIComponent(opts.token);
+  var list = names.length ? '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:12px 0 20px">' +
+    names.map(function (n) { return '<tr><td style="padding:10px 0;border-bottom:1px solid #e5e5ea">' + escapeHtml(n) + '</td></tr>'; }).join('') + '</table>'
+    : '<div style="margin:12px 0 20px;color:#6e6e73">目前沒有追蹤任何商品。</div>';
+  var inner = '<div style="font-size:24px;font-weight:700;line-height:1.3;margin-bottom:6px">你的特價追蹤清單</div>' +
+    '<div style="color:#6e6e73">你在「' + escapeHtml(opts.senderName) + '」追蹤的商品：</div>' + list +
+    '<div style="margin-bottom:18px">' + mailButton(link, '查看或取消追蹤', false) + '</div>' +
+    '<div style="font-size:13px;color:#86868b">如果不是你本人要求的，忽略這封信就好，你的追蹤不會有任何改變。</div>';
+  return {
+    subject: '你的特價追蹤清單（' + opts.senderName + '）',
+    html: mailShell(inner, {siteBase: opts.siteBase, senderName: opts.senderName, preheader: '查看或取消你追蹤的商品'}),
+    text: '你在「' + opts.senderName + '」追蹤的商品：\n' + (names.length ? names.map(function (n) { return '・' + n; }).join('\n') : '（目前沒有追蹤任何商品）') +
+      '\n\n查看或取消追蹤：' + link + '\n\n如果不是你本人要求的，請忽略這封信，你的追蹤不會有任何改變。',
+  };
+}
+
 function renderEmail(items, opts) {
   var site = opts.siteBase, token = encodeURIComponent(opts.token || '');
   var app = opts.myUrl || (site + '/my.html');   // 連結指向自己網站，不放 script.google.com
-  var font = "font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif";
   var first = bestDeal(items[0].deals);
   var short = first.n.length > 22 ? first.n.slice(0, 22) + '…' : first.n;
   var subject = (opts.test ? '[測試] ' : '') + short + '降到 ' + money(first.p) +
@@ -192,7 +264,7 @@ function renderEmail(items, opts) {
       '<div style="margin-top:6px"><span style="font-size:24px;font-weight:600;color:#d70015">' + money(b.p) + '</span>' +
       (b.b ? ' <span style="font-size:14px;color:#86868b;text-decoration:line-through">' + money(b.b) + '</span>' : '') + '</div>' +
       lines + (cmp ? '<div style="font-size:13px;color:#1d1d1f;margin-top:2px">' + escapeHtml(cmp) + '</div>' : '') +
-      '<div style="margin-top:12px"><a href="' + escapeHtml(url) + '" style="display:inline-block;background:#0071e3;color:#ffffff;padding:9px 20px;border-radius:980px;text-decoration:none;font-size:15px">看價格紀錄和比價</a></div>' +
+      '<div style="margin-top:12px">' + mailButton(url, '看價格紀錄和比價', false) + '</div>' +
       '<div style="font-size:12px;margin-top:8px"><a href="' + escapeHtml(unsub) + '" style="color:#86868b">不再追蹤這件</a></div>' +
       '</td></tr></table></td></tr>';
   }).join('');
@@ -209,17 +281,12 @@ function renderEmail(items, opts) {
     '<div style="text-align:center;margin-top:14px"><a href="' + escapeHtml(site + '/?ref=mail#deals') + '" style="color:#0066cc;font-size:14px;text-decoration:none">看今天全部特價 ›</a></div></div>' : '';
 
   var manage = app + '?a=manage&t=' + token;
-  var html = '<div style="display:none;max-height:0;overflow:hidden">' + escapeHtml(pre) + '</div>' +
-    '<div style="' + font + ';max-width:560px;margin:0 auto;padding:8px 4px;color:#1d1d1f">' +
-    (opts.test ? '<div style="background:#f5f5f7;border-radius:8px;padding:8px 12px;font-size:12px;color:#6e6e73;margin-bottom:10px">這是後台寄出的測試信，用今天的真實特價產生。</div>' : '') +
-    '<div style="font-size:13px;color:#6e6e73">你追蹤的商品特價了</div>' +
+  var inner = (opts.test ? '<div style="background:#fff8e1;border-radius:8px;padding:8px 12px;font-size:12px;color:#7a5200;margin-bottom:12px">這是後台寄出的測試信，用今天的真實特價產生。</div>' : '') +
+    '<div style="font-size:22px;font-weight:700;line-height:1.3">你追蹤的商品特價了</div>' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">' + blocks + '</table>' +
-    relHtml +
-    '<div style="font-size:11px;color:#86868b;margin-top:28px;line-height:1.7;border-top:1px solid #e5e5ea;padding-top:12px">' +
-    '價格以好市多官網與賣場現場為準。' + escapeHtml(opts.senderName) + '為個人製作，非好市多官方。<br>' +
-    '<a href="' + escapeHtml(manage) + '" style="color:#0066cc">管理追蹤清單</a>　' +
-    '<a href="' + escapeHtml(app + '?a=unsuball&t=' + token) + '" style="color:#0066cc">取消全部通知</a>　' +
-    '<a href="' + escapeHtml(site + '/privacy.html') + '" style="color:#0066cc">隱私權說明</a></div></div>';
+    relHtml;
+  var html = mailShell(inner, {siteBase: site, senderName: opts.senderName, preheader: pre,
+    footerLinks: [['管理追蹤清單', manage], ['取消全部通知', app + '?a=unsuball&t=' + token]]});
 
   var text = '你追蹤的商品特價了\n\n' + items.map(function (it) {
     var b = bestDeal(it.deals);
@@ -324,6 +391,6 @@ function shouldAutoHide(flagCount, reportCount) {
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
-    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, validateFeedback: validateFeedback, recaptchaPassed: recaptchaPassed, addDays_: addDays_,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, validateFeedback: validateFeedback, recaptchaPassed: recaptchaPassed, mailShell: mailShell, renderConfirmEmail: renderConfirmEmail, renderManageEmail: renderManageEmail, addDays_: addDays_,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }
