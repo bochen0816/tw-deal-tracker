@@ -88,10 +88,16 @@ function show(title, lines, items) {
   box.appendChild(ul);
   box.appendChild(el('p', 'fine', '之後要查看或停止追蹤，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。'));
   // 「取消訂閱」跟上面的「停止追蹤」分開：這個會刪除 email，之後要再收通知得重新確認
-  const sec = el('div', 'unsubbox');
-  sec.appendChild(el('h2', '', '不想再收到任何信？'));
-  sec.appendChild(el('p', 'fine', '「取消訂閱」會刪除你的 email 和所有追蹤紀錄，之後不會再收到任何信；以後想再收通知，要重新輸入 email 並確認。只想少追蹤幾件商品的話，用上面的「停止追蹤」就好，email 會保留。'));
-  const all = el('button', 'linkbtn danger', '取消訂閱並刪除我的 email'); all.type = 'button';
+  const sec = el('section', 'unsubbox');
+  sec.appendChild(el('h2', '', '取消訂閱'));
+  sec.appendChild(el('p', 'unsub-lead', '不想再收到任何信時使用。'));
+  const facts = el('ul', 'unsub-list');
+  ['刪除你的 email 和全部追蹤紀錄', '之後不會再收到任何信', '想再收通知，要重新確認 email'].forEach(t => facts.appendChild(el('li', '', t)));
+  sec.appendChild(facts);
+  const tip = el('p', 'unsub-tip');
+  tip.append('只想少追蹤幾件？用上方的「停止追蹤」就好，email 會保留。');
+  sec.appendChild(tip);
+  const all = el('button', 'unsub-btn', '取消訂閱並刪除資料'); all.type = 'button';
   all.onclick = () => confirmAll();
   sec.appendChild(all);
   box.appendChild(sec);

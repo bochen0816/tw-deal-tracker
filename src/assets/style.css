@@ -281,4 +281,11 @@ footer .flinks a{color:var(--link);margin-right:16px;white-space:nowrap;display:
 .mylist .mycheck{margin-right:8px;transform:scale(1.15)}
 .mylist:has(.mycheck){list-style:none;padding-left:0}
 .primary.danger{background:#d70015;border-color:#d70015}
-.unsubbox{margin-top:40px;padding-top:20px;border-top:1px solid var(--line)}.unsubbox h2{font-size:17px;margin:0 0 6px}
+/* 取消訂閱：刪除資料、影響較大，獨立成醒目的區塊 */
+.unsubbox{margin-top:48px;padding:22px 22px 24px;border:1px solid #f2c4c7;background:#fff5f5;border-radius:16px}
+.unsubbox h2{margin:0 0 4px;font-size:20px;color:#b3000f}
+.unsub-lead{margin:0 0 10px;color:var(--ink);font-size:15px}
+.unsub-list{margin:0 0 12px;padding-left:1.2em;font-size:15px;line-height:1.7}
+.unsub-tip{margin:0 0 16px;font-size:13px;color:var(--muted)}
+.unsub-btn{font:600 15px var(--font);color:#d70015;background:#fff;border:1.5px solid #d70015;border-radius:980px;padding:10px 22px;cursor:pointer}
+.unsub-btn:hover{background:#d70015;color:#fff}
