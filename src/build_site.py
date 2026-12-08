@@ -613,6 +613,8 @@ footer p{margin:0 0 6px;max-width:60em}
 .community-home{margin:72px 0 0}.community-home .head h2{font-size:32px}
 .community-home>.fine{margin:8px 0 24px;max-width:60em}
 .flag.share{background:#fff4d6;color:#7a5200;font-weight:600}
+.chnote{font-size:13px;color:var(--muted);background:#fff8e6;border-radius:12px;padding:10px 14px;margin:4px 0 16px}
+.chnote a{white-space:nowrap}
 .tag-share{display:inline-block;margin-left:6px;background:#fff4d6;color:#7a5200;font-size:11px;font-weight:600;padding:1px 7px;border-radius:980px;vertical-align:1px}
 .chartbox h3{font-size:15px;font-weight:600;margin:0 0 6px}
 .chart{width:100%;height:auto;display:block}
@@ -749,8 +751,9 @@ const SCOPES = {
   soon:      {ch: 'o', label: '即將結束', test: d => d.ch === 'o' && d.a && left(d) !== null && left(d) <= 7},
   drop:      {ch: 'o', label: '最近降價', test: d => d.ch === 'o' && d.d},
   all:       {ch: 'o', label: '所有商品', test: () => true},
+  user:      {ch: 'u', label: '進行中',   test: d => d.ch === 'u'},
 };
-const CH = {s: '賣場特價', o: '線上特價'};
+const CH = {s: '賣場特價', o: '線上特價', u: '網友登錄的賣場實價'};
 const DEFAULT = DEALS.some(SCOPES.store.test) ? 'store' : DEALS.some(SCOPES.storenext.test) ? 'storenext' : 'promo';
 const SORTS = {
   pct:   d => -(d.ap || d.d || 0),
@@ -792,6 +795,7 @@ function matchQ(d) {
   return st.q.toLowerCase().split(/\s+/).every(t => n.includes(t));
 }
 function card(d) {
+  if (d.ch === 'u') return userCard(d);
   const href = d.ch === 's' && !d.pg ? `https://www.costco.com.tw/search?text=${encodeURIComponent(d.c)}` : `p/${encodeURIComponent(d.c)}.html`;
   const ext = href.startsWith('http') ? ' target="_blank" rel="nofollow noopener"' : '';
   const pct = d.ap || d.d;
@@ -809,10 +813,21 @@ function card(d) {
 <div class="price${was ? ' sale' : ''}">${fmt(d.p)}${was ? `<s>${fmt(was)}</s>` : ''}</div>
 ${meta ? `<div class="meta${urgent ? ' urgent' : ''}">${meta}</div>` : ''}</a>`;
 }
+function userCard(d) {
+  const img = d.im ? `<img src="${IMG}${esc(d.im)}" alt="" loading="lazy" decoding="async">` : '<span class="none">沒有照片</span>';
+  const l = left(d), meta = l === null ? '' : l < 1 ? '今天結束' : `剩 ${Math.ceil(l)} 天`;
+  const inner = `<div class="ph">${img}${d.ap ? `<span class="badge">-${Math.round(d.ap)}%</span>` : ''}<span class="flag share">網友登錄</span></div>
+<div class="name">${esc(d.n)}</div>
+<div class="price${d.a ? ' sale' : ''}">${fmt(d.p)}${d.a ? `<s>${fmt(d.b)}</s>` : ''}</div>
+${meta ? `<div class="meta${l <= 2 ? ' urgent' : ''}">${meta}</div>` : ''}<div class="meta">${d.sto ? esc(d.sto) + '・' : ''}${d.cnt} 人登錄</div>`;
+  return d.pg ? `<a class="card" href="p/${encodeURIComponent(d.c)}.html">${inner}</a>`
+    : `<div class="card">${inner}<div class="meta">官網沒有這件，品名取自特價牌</div></div>`;
+}
 function renderTabs() {
   const ch = SCOPES[st.scope].ch;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === ch));
   $('#title').textContent = CH[ch];
+  $('#chnote').hidden = ch !== 'u';
   $('#scopes').innerHTML = Object.entries(SCOPES).filter(([, s]) => s.ch === ch).map(([k, s]) => {
     const n = k === 'all' ? '' : `<small>${DEALS.filter(s.test).length}</small>`;
     return `<button data-scope="${k}" aria-pressed="${k === st.scope}">${s.label}${n}</button>`;
@@ -844,6 +859,8 @@ function render() {
       offer = `<p>每天比對價格，比前一次便宜的商品會出現在這裡。</p><button class="more-link" data-go="promo">先看特價中的商品 ›</button>`;
     else if (st.scope === 'store' && !st.q && !st.cat && DEALS.some(SCOPES.storenext.test))
       offer = `<p>這一期賣場特價還沒開始。</p><button class="more-link" data-go="storenext">看即將開始的賣場特價 ›</button>`;
+    else if (st.scope === 'user' && !st.q && !st.cat)
+      offer = `<p>目前還沒有網友登錄進行中的賣場價格。</p><a class="more-link" href="scan.html">在賣場看到特價？拍一張登錄 ›</a>`;
     else if (st.q && st.scope !== 'all')
       offer = `<p>在「${scopeName}」裡找不到「${esc(st.q)}」。</p><button class="more-link" data-go="all">改搜尋所有商品 ›</button>`;
     else offer = '<p>沒有符合條件的商品，試試其他關鍵字或分類。</p>';
@@ -876,7 +893,7 @@ function pagerHTML(cur, total) {
     btn(cur + 1, '下一頁 ›', 'step');
 }
 function goChannel(ch) {
-  st.scope = ch === 's' ? (DEALS.some(SCOPES.store.test) ? 'store' : 'storenext') : 'promo';
+  st.scope = ch === 's' ? (DEALS.some(SCOPES.store.test) ? 'store' : 'storenext') : ch === 'u' ? 'user' : 'promo';
   st.cat = ''; st.page = 1; render();
 }
 let timer;
@@ -1023,7 +1040,16 @@ def build_ref(state: dict, store_hist: dict, community: list[dict], community_hi
 
 
 def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recent: list[dict] | None = None) -> None:
-    """deals 包含線上（ch=o）與賣場（ch=s）特價。"""
+    """deals 包含線上（ch=o）與賣場（ch=s）特價；recent（網友登錄、進行中）轉成 ch=u 一起放進清單。"""
+    users = []
+    for r in recent or []:
+        o, p = r.get("o"), r["p"]
+        a = o - p if o and o > p else None
+        users.append({"c": r["c"], "n": r["n"], "p": p, "b": o, "a": a, "ap": round(a / o * 100, 1) if a else None,
+                      "e": r["e"], "pp": None, "d": None, "low": False, "k": r.get("cat") or "other", "im": r.get("im") or "",
+                      "ch": "u", "pg": bool(r.get("in_list")), "cnt": int(r.get("k") or 1),
+                      "sto": "、".join(str(x) for x in (r.get("s") or [])[:2])})
+    deals = deals + users
     date_show = meta.get("date_tw", "").replace("-", "/")
     n_store = stats["store_now"] or stats["store_next"]
     store_note = "" if stats["store_now"] else (f"（{stats['store_next_start'][5:].replace('-', '/')} 起）"
@@ -1058,11 +1084,13 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <div class="seg" role="group" aria-label="通路">
     <button data-ch="s" aria-pressed="false">賣場特價<small>{n_store}</small></button>
     <button data-ch="o" aria-pressed="false">線上特價<small>{stats['promo']}</small></button>
+    <button data-ch="u" aria-pressed="false">網友登錄<small>{len(users)}</small></button>
   </div>
   <div class="head">
     <h2 id="title">賣場特價</h2>
     <div class="textlinks" id="scopes" role="group" aria-label="顯示範圍"></div>
   </div>
+  <p class="chnote" id="chnote" hidden>{COMMUNITY_NOTE} <a href="scan.html">在賣場看到特價？拍一張登錄 ›</a></p>
   <div class="row2">
     <label class="search">{SEARCH_ICON}<input id="q" type="search" placeholder="搜尋商品，例如：衛生紙、咖啡" aria-label="搜尋商品" autocomplete="off"></label>
     <select id="sort" class="sort" aria-label="排序方式">
@@ -1077,7 +1105,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
 <nav class="pager" id="pager" aria-label="分頁"></nav>
 </div>
 
-{community_section(recent or [], meta.get('date_tw', ''))}
+
 <section class="band" id="how"><div class="wrap">
   <h2>怎麼用</h2>
   <div class="three">
@@ -1500,7 +1528,7 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         if rep_["c"] in state:
             reports_by_code[rep_["c"]].append(rep_)
             recent.append(dict(rep_, n=state[rep_["c"]].get("name") or rep_["c"], in_list=True,
-                               im=img_key(state[rep_["c"]].get("image"))))
+                               im=img_key(state[rep_["c"]].get("image")), cat=category_key(state[rep_["c"]].get("url"))))
         elif rep_.get("n"):
             recent.append(dict(rep_, in_list=False))
     build_index(store + deals, meta, out, stats, recent)

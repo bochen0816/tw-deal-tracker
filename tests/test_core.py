@@ -416,14 +416,17 @@ def test_community_reports(tmp_path):
     assert "<b>、" not in box and "&lt;b&gt;" in box and "$1<" not in box and "11/20" not in box
     assert "以賣場現場為準" in page
     idx = (out / "index.html").read_text(encoding="utf-8")
-    assert "網友登錄的賣場實價" in idx and "p/157668.html" in idx
-    assert idx.count("flag share") >= 2 and "class=\"card\"" in idx
-    assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
+    data = json.loads(idx.split('id="deal-data">')[1].split("</script>")[0])
+    users = [d for d in data if d["ch"] == "u"]
+    assert {d["c"] for d in users} == {"157668", "164647"}
+    assert next(d for d in users if d["c"] == "157668")["pg"] is True
+    assert next(d for d in users if d["c"] == "164647")["pg"] is False and "DYSON" in idx
+    assert 'data-ch="u"' in idx and "網友登錄<small>2</small>" in idx and "userCard" in idx
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
     p2 = (out2 / "p" / "157668.html").read_text(encoding="utf-8")
     assert "網友實價登錄（僅供參考）" in p2 and "還沒有人登錄這件" in p2   # 沒資料也顯示
-    assert "網友登錄的賣場實價" not in (out2 / "index.html").read_text(encoding="utf-8")
+    assert "網友登錄<small>0</small>" in (out2 / "index.html").read_text(encoding="utf-8")
 
 
 def test_scan_page(tmp_path):
