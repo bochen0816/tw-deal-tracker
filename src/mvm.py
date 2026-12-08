@@ -188,23 +188,26 @@ def find_photo(images: list, box: list):
     return u, hits
 
 
+PHOTO_VER = 2   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
+
+
 def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_DIR) -> int:
     """把指定商品（官網沒有照片的賣場限定品）在會員護照上的照片存成 webp。
 
-    只取 PDF 內嵌的圖片、貼在白底上（不含頁面上的文字與標籤）；找不到就不存，網站會改用「賣場限定」文字圖。
+    照 DM 原樣切下商品照片那一塊（四周留一點邊，看得出是 DM 上切的），範圍限制在
+    ITEM 行以下、價格欄左邊，不會切到價格或其他商品；找不到就不存，網站改用「賣場限定」文字圖。
     """
     import os
 
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
-    from PIL import Image
 
     todo = [it for it in items if it.get("box") and set(it["codes"]) & codes]
     if not todo:
         return 0
     os.makedirs(outdir, exist_ok=True)
     pdf = pdfium.PdfDocument(pdf_bytes)
-    saved = 0
+    saved, scale, pad = 0, 4, 8
     for pno in sorted({it["page"] for it in todo}):
         page = pdf[pno - 1]
         h = page.get_height()
@@ -212,24 +215,27 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=4):
             left, bottom, right, top = (getattr(obj, "get_bounds", None) or obj.get_pos)()   # pypdfium2 v5 改名
             images.append((left, h - top, right, h - bottom, obj))
+        rendered = None
         for it in (t for t in todo if t["page"] == pno):
             found = find_photo(images, it["box"])
             if not found:
                 continue
-            (ux0, utop, ux1, ubot), hits = found
-            scale = 4
-            canvas = Image.new("RGB", (round((ux1 - ux0) * scale), round((ubot - utop) * scale)), "white")
+            (ux0, utop, ux1, ubot), _ = found
+            bx0, btop, bx1, bbot = it["box"]
+            x0, x1 = max(ux0 - pad, bx0), min(ux1 + pad, bx1 - 2)
+            top, bot = max(utop - pad, btop + 10), min(ubot + pad, bbot)   # btop+10：不切到 ITEM 那行字
+            if x1 - x0 < 30 or bot - top < 30:
+                continue
             try:
-                for x0, top, x1, bot, obj in hits:
-                    pil = obj.get_bitmap(render=True).to_pil().convert("RGBA")
-                    pil = pil.resize((max(1, round((x1 - x0) * scale)), max(1, round((bot - top) * scale))))
-                    canvas.paste(pil, (round((x0 - ux0) * scale), round((top - utop) * scale)), pil)
-            except Exception as e:  # noqa: BLE001  單張圖失敗就跳過，不影響其他商品
+                if rendered is None:
+                    rendered = page.render(scale=scale).to_pil().convert("RGB")
+                crop = rendered.crop((round(x0 * scale), round(top * scale), round(x1 * scale), round(bot * scale)))
+            except Exception as e:  # noqa: BLE001  單頁失敗就跳過，不影響其他商品
                 print("切圖失敗", it["codes"], e, file=sys.stderr)
                 continue
-            canvas.thumbnail((560, 560))
+            crop.thumbnail((560, 560))
             for code in set(it["codes"]) & codes:
-                canvas.save(os.path.join(outdir, f"{code}.webp"), "WEBP", quality=80)
+                crop.save(os.path.join(outdir, f"{code}.webp"), "WEBP", quality=82)
                 saved += 1
     return saved
 
@@ -278,7 +284,8 @@ def main() -> int:
         lengths[url] = size
         missing = {c for c in store_only(old_by_src.get(url, [])) if not has_photo(c)}
         # 舊資料沒有位置資訊（還沒試過切圖）又缺照片時，重新下載一次；試過了就不再重抓
-        retry_photo = missing and not all(it.get("box") for it in old_by_src.get(url, []))
+        retry_photo = missing and (old.get("photo_ver") != PHOTO_VER
+                                   or not all(it.get("box") for it in old_by_src.get(url, [])))
         if size and old_len.get(url) == size and old_by_src.get(url) and not retry_photo:
             print(path, "檔案沒變，沿用上次結果", len(old_by_src[url]), "件")
             all_items.extend(old_by_src[url])
@@ -299,7 +306,7 @@ def main() -> int:
         print("PDF 解析結果為 0 件，保留舊資料。", file=sys.stderr)
         return 0
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"sources": [site + p for p in pdfs], "lengths": lengths, "items": all_items},
+        json.dump({"sources": [site + p for p in pdfs], "lengths": lengths, "photo_ver": PHOTO_VER, "items": all_items},
                   f, ensure_ascii=False, separators=(",", ":"))
     return 0
 

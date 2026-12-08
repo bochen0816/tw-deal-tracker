@@ -71,7 +71,8 @@ function card(d) {
   const ext = href.startsWith('http') ? ' target="_blank" rel="nofollow noopener"' : '';
   const pct = d.ap || d.d;
   const was = d.a ? d.b : d.pp;
-  const img = d.im ? `<img src="${esc(imgSrc(d.im))}" alt="" loading="lazy" decoding="async">` : (d.so ? STORE_PH : '<span class="none">沒有照片</span>');
+  const dm = d.im && d.im.startsWith('so/');   // 照片取自會員護照 DM
+  const img = d.im ? `<img${dm ? ' class="dm"' : ''} src="${esc(imgSrc(d.im))}" alt="" loading="lazy" decoding="async">` : (d.so ? STORE_PH : '<span class="none">沒有照片</span>');
   let meta = '', urgent = false;
   const l = left(d);
   if (d.ch === 's' && d.st === 'next') meta = `${md(d.sd)} 開始`;
@@ -79,7 +80,7 @@ function card(d) {
   else if (d.d) meta = `${md(d.dc)} 降價，便宜 ${fmt(d.pp - d.p)}`;
   else if (d.low) meta = '本站紀錄最低價';
   return `<a class="card" href="${href}"${ext}>
-<div class="ph">${img}${pct ? `<span class="badge">-${Math.round(pct)}%</span>` : ''}${d.wk ? '<span class="flag">平日限定</span>' : ''}</div>
+<div class="ph">${img}${pct ? `<span class="badge">-${Math.round(pct)}%</span>` : ''}${d.wk ? '<span class="flag">平日限定</span>' : ''}${d.so && d.im ? '<span class="sotag">賣場限定・官網沒賣</span>' : ''}</div>
 <div class="name">${esc(d.n)}</div>${d.en ? `<div class="en" lang="en">${esc(d.en)}</div>` : ''}
 <div class="price${was ? ' sale' : ''}">${fmt(d.p)}${was ? `<s>${fmt(was)}</s>` : ''}</div>
 ${meta ? `<div class="meta${urgent ? ' urgent' : ''}">${meta}</div>` : ''}</a>`;

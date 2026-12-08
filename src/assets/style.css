@@ -264,3 +264,11 @@ table.changes td:last-child{text-align:right}
 /* 英文品名（取自官網網址）：卡片一行、商品頁標題下方 */
 .card .en{margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .en-name{margin:-4px 0 10px;font-size:15px;color:var(--muted)}
+
+/* 賣場限定（官網沒賣）：照片取自會員護照 DM，像剪下來的一小塊；圖片左下角標明 */
+.ph img.dm{width:auto;height:auto;max-width:80%;max-height:74%;mix-blend-mode:normal;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.10),0 6px 16px rgba(0,0,0,.08);transform:rotate(-1.2deg)}
+.card:hover .ph img.dm{transform:rotate(-1.2deg) scale(1.04)}
+.sotag{position:absolute;left:12px;bottom:12px;background:var(--ink);color:#fff;font-size:12px;font-weight:600;padding:3px 10px;border-radius:980px}
+.dmsrc{position:absolute;right:14px;bottom:14px;color:var(--muted);font-size:12px}
+@media (max-width:560px){.sotag{left:8px;bottom:8px;font-size:11px;padding:2px 8px}}
+@media (prefers-reduced-motion:reduce){.card:hover .ph img.dm{transform:rotate(-1.2deg)}}

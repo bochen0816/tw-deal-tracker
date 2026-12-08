@@ -237,7 +237,8 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
         rel = ('<section class="related"><h2>同分類的其他特價</h2><div class="grid">' +
                "".join(_static_card(d, now) for d in related) + "</div></section>")
     img = (f"<img src='{esc(r['image'])}' alt='{esc(r.get('name'))}'>" if r.get("image")
-           else f"<img src='../img/{esc(r['photo'])}' alt='{esc(r.get('name'))}（會員護照上的商品照片）'>" if r.get("photo")
+           else (f"<img class='dm' src='../img/{esc(r['photo'])}' alt='{esc(r.get('name'))}（會員護照上的商品照片）'>"
+                 "<span class='sotag'>賣場限定・官網沒賣</span><span class='dmsrc'>照片取自好市多會員護照</span>") if r.get("photo")
            else ("<span class='none storeonly'><span class='so-icon'>🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>" if r.get("store_only") else "<span class='none'>沒有照片</span>"))
     price_html = (f"<div class='big{' sale' if was else ''}'>{money(price)}{was}</div>" if price is not None
                   else "<div class='big'>官網未公開</div>")
@@ -279,7 +280,9 @@ def _static_card(d: dict, now: datetime) -> str:
     """商品頁「同分類的其他特價」：與首頁卡片相同的樣子（伺服器端產生）。"""
     pct = d.get("ap") or d.get("d")
     was = d["b"] if d.get("a") else d.get("pp")
-    img = (f'<img src="{esc(img_src(d["im"], "../"))}" alt="" loading="lazy">' if d.get("im")
+    dm = (d.get("im") or "").startswith("so/")
+    img = (f'<img{" class=\"dm\"" if dm else ""} src="{esc(img_src(d["im"], "../"))}" alt="" loading="lazy">'
+           + ('<span class="sotag">賣場限定・官網沒賣</span>' if dm else "") if d.get("im")
            else ("<span class='none storeonly'><span class='so-icon'>🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>" if d.get("so") else '<span class="none">沒有照片</span>'))
     meta, urgent = "", False
     if d.get("ch") == "s" and d.get("st") == "next":
