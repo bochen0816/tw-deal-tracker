@@ -334,6 +334,23 @@ def community_box(reports: list[dict], past: list[dict] | None = None, today: st
             f"<p class='fine'>{COMMUNITY_NOTE}</p></div>")
 
 
+TABS_JS = """<script>document.querySelectorAll('.tabs').forEach(t=>{const b=[...t.querySelectorAll('[role=tab]')],p=[...t.querySelectorAll('[role=tabpanel]')];
+const go=i=>{b.forEach((x,j)=>{x.setAttribute('aria-selected',j===i);x.tabIndex=j===i?0:-1});p.forEach((x,j)=>x.hidden=j!==i)};
+b.forEach((x,i)=>{x.onclick=()=>go(i);x.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){const k=(i+d+b.length)%b.length;go(k);b[k].focus()}}})})</script>"""
+
+
+def hist_tabs(store_html: str, online_html: str, comm_html: str, store_live: bool, n_comm: int) -> str:
+    """商品頁價格紀錄：賣場特價／線上價格／網友登錄 三個分頁，預設顯示正在特價的那邊。"""
+    tabs = [("賣場特價", store_html), ("線上價格", online_html),
+            ("網友登錄" + (f" <span class='cnt'>{n_comm}</span>" if n_comm else ""), comm_html)]
+    sel = 0 if store_live else 1
+    bar = "".join(f'<button type="button" role="tab" id="tab{i}" aria-controls="tp{i}" aria-selected="{str(i == sel).lower()}"'
+                  f'{"" if i == sel else " tabindex=\"-1\""}>{t}</button>' for i, (t, _) in enumerate(tabs))
+    panels = "".join(f'<div role="tabpanel" id="tp{i}" aria-labelledby="tab{i}"{"" if i == sel else " hidden"}>{h}</div>'
+                     for i, (_, h) in enumerate(tabs))
+    return f'<div class="hists"><div class="tabs"><div class="tabbar" role="tablist" aria-label="價格紀錄">{bar}</div>{panels}</div></div>{TABS_JS}'
+
+
 def store_history_box(rows: list[dict], today: str) -> str:
     """賣場特價紀錄（官方）：會員護照每一期。網友登錄另有一框，不混在一起。"""
     rows = sorted([r for r in rows if r["ch"] == "store"], key=lambda r: (r["ed"], r["sd"]), reverse=True)
@@ -581,6 +598,15 @@ footer p{margin:0 0 6px;max-width:60em}
 .verdict li{margin:4px 0}
 .chartbox{background:var(--tile);border-radius:18px;padding:20px}
 .hists{display:grid;gap:16px;align-content:start}
+.tabs{background:var(--tile);border-radius:18px;padding:6px 20px 20px}
+.tabbar{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 -4px 14px;overflow-x:auto;scrollbar-width:none}
+.tabbar button{font:inherit;font-size:14px;color:var(--muted);background:none;border:0;padding:12px 10px 10px;cursor:pointer;
+  border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabbar button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.tabbar button:focus-visible{outline:2px solid #0071e3;outline-offset:-2px;border-radius:6px}
+.tabbar .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:980px;background:#fff4d6;color:#7a5200;font-size:11px;font-weight:600;line-height:18px;text-align:center}
+.tabs .chartbox,.tabs .chartbox.community{background:none;padding:0;border-radius:0}
+.tabs .chartbox>h3{display:none}
 .community{background:#f2f2ef}.community ul,.community-home ul{list-style:none;padding:0;margin:8px 0}
 .community li,.community-home li{padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:15px}
 .community li b,.community-home li b{margin-right:6px}.community .src,.community-home .src{font-size:13px;white-space:nowrap}
@@ -1405,10 +1431,11 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 </div>
 <section class="verdict">
   <div><h2>現在買划算嗎？</h2><p class="say">{esc(say)}</p><ul>{pts}</ul></div>
-  <div class="hists">{store_history_box(shist, today)}
-  <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
-    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>
-  {community_box(reports or [], past_reports, today)}</div>
+  {hist_tabs(store_history_box(shist, today),
+             f"""<div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
+    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>""",
+             community_box(reports or [], past_reports, today),
+             store_live=bool(store_deal), n_comm=len(reports or []) + sum(1 for h in past_reports or [] if h["ed"] < today))}
 </section>
 {rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""
     desc = f"{r.get('name')} 目前 {money(price)}。{say}。附每日價格紀錄。"
