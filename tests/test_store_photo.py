@@ -36,3 +36,10 @@ def test_avoid_text():
     assert mvm.avoid_text((35, 95, 125, 205), img, side) == (73, 95, 125, 205)
     # 照片下半部的標籤不管
     assert mvm.avoid_text((35, 95, 125, 205), img, [["線上購物", 40, 90, 190, 198, 7]]) == (35, 95, 125, 205)
+
+
+def test_avoid_text_title_and_side():
+    img = (40, 100, 120, 220)
+    words = [["EVODIA 艾弗迪 紅酒", 36, 110, 96, 108, 12],      # 標題橫跨照片上方
+             ["750ML", 36, 70, 115, 125, 7], ["160514", 36, 70, 150, 160, 7]]   # 左邊一排
+    assert mvm.avoid_text((35, 95, 125, 225), img, words) == (73, 110, 125, 225)

@@ -188,7 +188,7 @@ def find_photo(images: list, box: list):
     return u, hits
 
 
-PHOTO_VER = 4   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
+PHOTO_VER = 5   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
 
 
 def avoid_text(rect: tuple, img: tuple, words: list) -> tuple:
@@ -215,6 +215,13 @@ def avoid_text(rect: tuple, img: tuple, words: list) -> tuple:
         return right
     if down[3] - down[1] >= 0.6 * ih and not hits(down):
         return down
+    # 標題橫跨照片上方、左邊又有一排文字（例如酒瓶）：先縮到標題下方，再把左邊往右縮
+    cx = (img[0] + img[2]) / 2
+    cross = [w for w in hs if w[2] > cx]
+    rest = [w for w in hs if w[2] <= cx]
+    both = (max([w[2] for w in rest], default=x0 - 3) + 3, max([w[4] for w in cross], default=top - 2) + 2, x1, bot)
+    if both[2] - both[0] >= 40 and both[3] - both[1] >= 0.5 * ih and not hits(both):
+        return both
     return rect
 
 
