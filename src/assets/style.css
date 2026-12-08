@@ -280,3 +280,4 @@ footer .flinks a{color:var(--link);margin-right:16px;white-space:nowrap;display:
 .mybar label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .mylist .mycheck{margin-right:8px;transform:scale(1.15)}
 .mylist:has(.mycheck){list-style:none;padding-left:0}
+.primary.danger{background:#d70015;border-color:#d70015}

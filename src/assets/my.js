@@ -26,25 +26,44 @@ function show(title, lines, items) {
   // 勾選後一次取消；每件旁邊的「取消追蹤」可以單獨取消
   const bar = el('div', 'mybar'), allBox = el('input'), allLbl = el('label', 'fine');
   allBox.type = 'checkbox'; allLbl.appendChild(allBox); allLbl.append(' 全選');
-  const many = el('button', 'linkbtn', '取消勾選的商品'); many.type = 'button'; many.disabled = true;
+  // 「取消勾選」容易被看成「把勾勾拿掉」：動作按鈕寫「停止追蹤」，另外有「清除勾選」，送出前再確認一次
+  const many = el('button', 'linkbtn danger', '停止追蹤勾選的商品'); many.type = 'button'; many.disabled = true;
+  const clear = el('button', 'linkbtn', '清除勾選'); clear.type = 'button'; clear.hidden = true;
   const barMsg = el('span', 'fine err');
-  bar.append(allLbl, many, barMsg);
+  bar.append(allLbl, many, clear, barMsg);
   if (items.length > 1) box.appendChild(bar);
   const ul = el('ul', 'mylist'), boxes = [];
   const sync = () => {
     const n = boxes.filter(x => x.checked).length;
-    many.disabled = !n; many.textContent = n ? `取消勾選的 ${n} 件` : '取消勾選的商品';
+    many.disabled = !n; many.textContent = n ? `停止追蹤勾選的 ${n} 件` : '停止追蹤勾選的商品';
+    clear.hidden = !n;
     allBox.checked = n > 0 && n === boxes.length;
   };
+  clear.onclick = () => { boxes.forEach(x => { x.checked = false; }); sync(); };
   allBox.onchange = () => { boxes.forEach(x => { x.checked = allBox.checked; }); sync(); };
-  many.onclick = async () => {
+  many.onclick = () => {
     const picked = items.filter((it, i) => boxes[i].checked);
-    if (!picked.length) return;
-    many.disabled = true; many.textContent = '取消中…'; barMsg.textContent = '';
-    const r = await call('unsubmany', picked.map(it => it.code).join(','));
-    if (r.ok) return show('已取消追蹤', ['已取消 ' + picked.length + ' 件商品，不會再寄這些商品的通知。'], r.items);
-    sync(); barMsg.textContent = '（' + (ERR[r.error] || '發生錯誤，請稍後再試。') + '）';
+    if (picked.length) confirmMany(picked);
   };
+  // 確認畫面：列出要停止追蹤的商品，按「確定」才送出
+  function confirmMany(picked) {
+    box.textContent = '';
+    box.appendChild(el('h1', '', `停止追蹤這 ${picked.length} 件？`));
+    box.appendChild(el('p', 'lead', '之後這些商品特價或降價時，不會再寄信給你。其他商品照常通知。'));
+    const ul2 = el('ul', 'mylist'); picked.forEach(it => ul2.appendChild(el('li', '', it.name))); box.appendChild(ul2);
+    const go = el('button', 'primary danger', `確定停止追蹤 ${picked.length} 件`); go.type = 'button';
+    const back = el('button', 'linkbtn', '先不要，回到清單'); back.type = 'button';
+    const m = el('p', 'fine err');
+    back.onclick = () => show('你的追蹤清單', [], items);
+    go.onclick = async () => {
+      go.disabled = true; go.textContent = '處理中…'; m.textContent = '';
+      const r = await call('unsubmany', picked.map(it => it.code).join(','));
+      if (r.ok) return show('已停止追蹤', ['已停止追蹤 ' + picked.length + ' 件商品，不會再寄這些商品的通知。'], r.items);
+      go.disabled = false; go.textContent = `確定停止追蹤 ${picked.length} 件`; m.textContent = ERR[r.error] || '發生錯誤，請稍後再試。';
+    };
+    box.appendChild(go); box.appendChild(el('p')).appendChild(back); box.appendChild(m);
+  }
+
   items.forEach(it => {
     const li = el('li');
     if (items.length > 1) {
