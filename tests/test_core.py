@@ -514,6 +514,8 @@ def test_store_compare():
 
 
 def test_feedback_page(tmp_path, monkeypatch):
+    import page_info
+    monkeypatch.setattr(page_info, "RECAPTCHA_SITE_KEY", "")   # 先測沒設定金鑰的情況
     state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
@@ -522,7 +524,6 @@ def test_feedback_page(tmp_path, monkeypatch):
     assert 'href="feedback.html"' in (out / "index.html").read_text(encoding="utf-8")       # 頁尾連結
     assert "feedback.html?type=資料錯誤" in (out / "scan.html").read_text(encoding="utf-8")    # 實價登錄頁
     assert 'id="feedback"' in (out / "privacy.html").read_text(encoding="utf-8")
-    import page_info
     monkeypatch.setattr(page_info, "RECAPTCHA_SITE_KEY", "site-key-123")
     html_ = page_info.feedback_body()
     assert "recaptcha/api.js?render=site-key-123" in html_ and 'data-key="site-key-123"' in html_ and "policies.google.com" in html_
