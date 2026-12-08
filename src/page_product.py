@@ -231,7 +231,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
         rel = ('<section class="related"><h2>同分類的其他特價</h2><div class="grid">' +
                "".join(_static_card(d, now) for d in related) + "</div></section>")
     img = (f"<img src='{esc(r['image'])}' alt='{esc(r.get('name'))}'>" if r.get("image")
-           else "<span class='none'>沒有照片</span>")
+           else ("<span class='none storeonly'><span class='so-icon'>🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>" if r.get("store_only") else "<span class='none'>沒有照片</span>"))
     price_html = (f"<div class='big{' sale' if was else ''}'>{money(price)}{was}</div>" if price is not None
                   else "<div class='big'>官網未公開</div>")
     if r.get("store_only"):   # 官網沒有販售，只在賣場：不顯示線上價格與購買按鈕
@@ -273,7 +273,7 @@ def _static_card(d: dict, now: datetime) -> str:
     pct = d.get("ap") or d.get("d")
     was = d["b"] if d.get("a") else d.get("pp")
     img = (f'<img src="{IMG_BASE}{esc(d["im"])}" alt="" loading="lazy">' if d.get("im")
-           else '<span class="none">沒有照片</span>')
+           else ("<span class='none storeonly'><span class='so-icon'>🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>" if d.get("so") else '<span class="none">沒有照片</span>'))
     meta, urgent = "", False
     if d.get("ch") == "s" and d.get("st") == "next":
         meta = f"{_md(d['sd'])} 開始"
