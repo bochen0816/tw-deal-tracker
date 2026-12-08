@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 
-from site_config import CONTACT_EMAIL, GA_ID, SITE_NAME, SUBSCRIBE_URL, esc
-from site_config import asset
+from site_config import CONTACT_EMAIL, GA_ID, RECAPTCHA_SITE_KEY, SITE_NAME, SUBSCRIBE_URL, asset, esc
 
 
 MANAGE_JS = asset("manage.js")
@@ -55,6 +54,33 @@ def notify_help_body() -> str:
 <script>{MANAGE_JS}</script>"""
 
 
+FEEDBACK_JS = asset("feedback.js")
+
+
+def feedback_body() -> str:
+    """意見回饋表單：類型、內容（必填）、email（選填）；隱藏欄位擋機器人，有設定金鑰時加 reCAPTCHA v3。"""
+    types = "".join(f"<option>{t}</option>" for t in ("資料錯誤", "功能建議", "使用問題", "其他"))
+    cap = (f'<script src="https://www.google.com/recaptcha/api.js?render={esc(RECAPTCHA_SITE_KEY)}" async defer></script>'
+           if RECAPTCHA_SITE_KEY else "")
+    cap_note = ("<p class='fine'>本表單使用 Google reCAPTCHA 防止機器人，適用 Google 的"
+                "<a href='https://policies.google.com/privacy'>隱私權政策</a>與<a href='https://policies.google.com/terms'>服務條款</a>。</p>"
+                if RECAPTCHA_SITE_KEY else "")
+    return f"""<div class="wrap"><section class="feedback">
+<h1>意見回饋</h1>
+<p class="lead">看到資料錯誤、辨識不準，或有想要的功能，都可以告訴我們。</p>
+<form id="fb-form" data-url="{esc(SUBSCRIBE_URL)}" data-key="{esc(RECAPTCHA_SITE_KEY)}">
+  <label>類型<select name="type">{types}</select></label>
+  <label>內容<textarea name="message" rows="6" maxlength="2000" required placeholder="例如：某件商品的價格跟賣場不一樣、拍照辨識錯了哪個數字…"></textarea></label>
+  <label>email（選填，想要回覆再填）<input name="email" type="email" autocomplete="email" maxlength="120"></label>
+  <input type="hidden" name="page">
+  <label class="hp" aria-hidden="true">網站<input name="website" tabindex="-1" autocomplete="off"></label>
+  <p><button type="submit" class="primary">送出</button></p>
+  <p class="msg" id="fb-msg" role="status" aria-live="polite"></p>
+  <p class="fine">只會收到你填的內容、選填的 email，以及你從哪一頁點進來。email 只用來回覆這則意見，詳見<a href="privacy.html#feedback">隱私權說明</a>。</p>
+  {cap_note}
+</form></section></div>{cap}{FEEDBACK_JS}"""
+
+
 def privacy_body() -> str:
     """依個資法第 8 條應告知事項撰寫：蒐集者、目的、類別、期間／地區／對象／方式、權利、不提供的影響。"""
     cookie_note = ("網站使用 Google Analytics 統計瀏覽情形，詳見下方「網站流量統計」。" if GA_ID
@@ -84,6 +110,8 @@ def privacy_body() -> str:
 <h2>賣場實價登錄</h2>
 <p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的「網友實價登錄」，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
 <p>按「回報錯誤」時，只會送出商品編號、價格、到期日與你選的原因，不會記錄你是誰。你的瀏覽器會記住哪幾筆你回報過，避免重複回報。</p>
+<h2 id="feedback">意見回饋</h2>
+<p>填寫<a href="feedback.html">意見回饋</a>時，會收到你選的類型、內容、選填的 email，以及你從哪一頁點進來。email 只用來回覆這則意見，不會加入特價通知，也不會提供給第三方。資料存放在本站管理者的 Google 試算表，保存一年後自動刪除；想提早刪除，可以再用意見回饋告訴我們。為了防止機器人，表單可能使用 Google reCAPTCHA，Google 會依其隱私權政策處理相關資訊。</p>
 <h2>五、你的權利與行使方式</h2>
 <p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
 <ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>

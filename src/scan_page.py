@@ -294,6 +294,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     </div>
   </form>
   <p class="warn"></p>
+  <p class="fine"><a href="feedback.html?type=資料錯誤&amp;from=scan">辨識不準或比價怪怪的？告訴我們 ›</a></p>
   <p class="consent">按「登錄這個價格」，代表同意把這筆價格保存在網站上，公開給大家比價（含到期後的紀錄）。不會上傳照片，也不會記錄你是誰。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
   <p><button type="button" class="primary" id="btn-report">登錄這個價格</button></p>
 </div>

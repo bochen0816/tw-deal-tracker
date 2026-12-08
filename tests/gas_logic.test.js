@@ -148,3 +148,21 @@ test('shouldAutoHide：至少 3 次且多於登錄人數', () => {
   assert.equal(L.shouldAutoHide(4, 3), true);
   assert.equal(L.shouldAutoHide(3, undefined), true);
 });
+
+test('validateFeedback：必填內容、選填 email、隱藏欄位擋機器人', () => {
+  const ok = L.validateFeedback({type: '功能建議', message: '  希望可以加收藏  ', email: ' A@Gmail.com', page: '/p/123.html?x=1<script>'});
+  assert.deepEqual(ok, {ok: true, rec: {type: '功能建議', message: '希望可以加收藏', email: 'a@gmail.com', page: '/p/123.html?x=1script'}});
+  assert.equal(L.validateFeedback({type: 'x', message: 'abc'}).rec.type, '其他');
+  assert.equal(L.validateFeedback({message: 'ab'}).error, 'too_short');
+  assert.equal(L.validateFeedback({message: 'a'.repeat(2001)}).error, 'too_long');
+  assert.equal(L.validateFeedback({message: 'hello', email: 'bad'}).error, 'bad_email');
+  assert.equal(L.validateFeedback({message: 'hello', hp: 'x'}).error, 'spam');
+});
+
+test('recaptchaPassed：成功、動作相符、分數夠高才算通過', () => {
+  assert.ok(L.recaptchaPassed({success: true, action: 'feedback', score: 0.9}, 'feedback'));
+  assert.ok(!L.recaptchaPassed({success: true, action: 'feedback', score: 0.3}, 'feedback'));
+  assert.ok(!L.recaptchaPassed({success: true, action: 'login', score: 0.9}, 'feedback'));
+  assert.ok(!L.recaptchaPassed({success: false}, 'feedback'));
+  assert.ok(!L.recaptchaPassed(null, 'feedback'));
+});

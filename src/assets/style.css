@@ -220,3 +220,18 @@ table.changes td:last-child{text-align:right}
 .brand{gap:5px}.brand .mark{width:24px;height:24px}.brand .en{font-size:18px}.brand .zh{letter-spacing:.04em;padding-left:5px}
 }
 @media (prefers-reduced-motion:reduce){.ph img{transition:none}.card:hover .ph img{transform:none}}
+
+/* 意見回饋 */
+.feedback{max-width:640px;margin:48px auto}
+.feedback h1{font-size:32px;margin:0 0 8px}.feedback .lead{color:var(--muted);margin:0 0 24px}
+.feedback form{display:grid;gap:14px}
+.feedback label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+.feedback select,.feedback textarea,.feedback input{font:16px var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.feedback textarea{resize:vertical}
+.feedback .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.feedback .msg.err{color:var(--sale)}
+.feedback form p{margin:0}.feedback .msg:empty{display:none}
+.feedback .primary{font:600 17px var(--font);border:0;border-radius:980px;padding:13px 28px;cursor:pointer;background:var(--btn);color:#fff}
+.feedback .primary[disabled]{opacity:.5;cursor:default}
+.feedback .fine a{color:var(--link)}
+.grecaptcha-badge{visibility:hidden}

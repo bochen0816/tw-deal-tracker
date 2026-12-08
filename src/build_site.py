@@ -81,7 +81,7 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
                       [h for h in (community_hist or {}).get(code, []) if plausible_report({"p": h["p"], "o": h.get("b")}, r)])
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
-    urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today)] + [
+    urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today), (SITE_BASE + "/feedback.html", today)] + [
         (f"{SITE_BASE}/p/{c}.html", state[c].get("last_seen") or today) for c in sorted(state)]
     with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
@@ -105,6 +105,9 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
     with open(os.path.join(out, "privacy.html"), "w", encoding="utf-8") as f:
         f.write(page(f"隱私權與通知說明｜{SITE_NAME}", privacy_body(), "本站如何處理特價通知的 email。",
                      f"{SITE_BASE}/privacy.html", ""))
+    with open(os.path.join(out, "feedback.html"), "w", encoding="utf-8") as f:
+        f.write(page(f"意見回饋｜{SITE_NAME}", feedback_body(), "回報資料錯誤、辨識不準，或提供功能建議。",
+                     f"{SITE_BASE}/feedback.html", ""))
     with open(os.path.join(out, "notify.html"), "w", encoding="utf-8") as f:
         f.write(page(f"特價通知怎麼用｜{SITE_NAME}", notify_help_body(),
                      "好市多特價 email 通知：怎麼訂閱、會收到什麼信、怎麼查看或取消追蹤。", f"{SITE_BASE}/notify.html", ""))

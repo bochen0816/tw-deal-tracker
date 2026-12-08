@@ -68,6 +68,8 @@ GA_ID = "" if PREVIEW else (CONFIG.get("ga_id") or "").strip()
 
 
 GSC_VERIFY = "" if PREVIEW else (CONFIG.get("search_console_verification") or "").strip()
+# reCAPTCHA v3 網站金鑰（公開的那一把；秘密金鑰只放在通知後台的指令碼屬性 RECAPTCHA_SECRET）
+RECAPTCHA_SITE_KEY = (CONFIG.get("recaptcha_site_key") or "").strip()
 
 
 DISCLAIMER = (

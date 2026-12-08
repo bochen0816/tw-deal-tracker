@@ -289,6 +289,32 @@ function validateFlag(b) {
   return {ok: true, rec: {code: code, price: price, end: end, reason: reason}};
 }
 
+var FEEDBACK_TYPES = ['資料錯誤', '功能建議', '使用問題', '其他'];
+var FEEDBACK_PER_DAY = 100;     // 全站每天最多收幾則意見回饋
+var FEEDBACK_KEEP_DAYS = 365;   // 意見回饋保存一年後刪除
+var RECAPTCHA_MIN_SCORE = 0.5;  // reCAPTCHA v3 分數低於這個當成機器人
+
+/**
+ * 檢查一則意見回饋。hp 是隱藏欄位（真人看不到），有填就是機器人。
+ * 回傳 {ok:true, rec} 或 {ok:false, error}。
+ */
+function validateFeedback(b) {
+  if (b.hp) return {ok: false, error: 'spam'};
+  var msg = String(b.message || '').trim();
+  if (msg.length < 3) return {ok: false, error: 'too_short'};
+  if (msg.length > 2000) return {ok: false, error: 'too_long'};
+  var type = FEEDBACK_TYPES.indexOf(b.type) >= 0 ? b.type : '其他';
+  var email = '';
+  if (b.email) { email = normalizeEmail(b.email); if (!email) return {ok: false, error: 'bad_email'}; }
+  var page = String(b.page || '').replace(/[^\w\-./?=&%#]/g, '').slice(0, 200);
+  return {ok: true, rec: {type: type, message: msg, email: email, page: page}};
+}
+
+/** reCAPTCHA v3 驗證結果是否通過（官方 siteverify 回傳的 JSON）。 */
+function recaptchaPassed(r, action) {
+  return !!(r && r.success && r.action === action && Number(r.score) >= RECAPTCHA_MIN_SCORE);
+}
+
 /** 錯誤回報次數夠多（至少 FLAG_AUTO_HIDE 次，且多於登錄人數）就自動隱藏。 */
 function shouldAutoHide(flagCount, reportCount) {
   return flagCount >= Math.max(FLAG_AUTO_HIDE, (reportCount || 0) + 1);
@@ -297,6 +323,6 @@ function shouldAutoHide(flagCount, reportCount) {
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
-    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, addDays_: addDays_,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, validateFeedback: validateFeedback, recaptchaPassed: recaptchaPassed, addDays_: addDays_,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }

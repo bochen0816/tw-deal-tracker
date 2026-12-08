@@ -511,3 +511,18 @@ def test_store_compare():
     assert "這期 $579" in t and "比上一期（09/01）便宜 $20" in t and "最低是 06/01 那期的 $549" in t and "共 3 期" in t
     assert build_site.store_compare(rows[:1], "2026-12-08") == ""
     assert "本站記錄以來最低" in build_site.store_compare(rows[:2], "2026-12-08")
+
+
+def test_feedback_page(tmp_path, monkeypatch):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
+    fb = (out / "feedback.html").read_text(encoding="utf-8")
+    assert "意見回饋" in fb and 'name="website"' in fb and "a: 'feedback'" in fb and "recaptcha/api.js" not in fb
+    assert 'href="feedback.html"' in (out / "index.html").read_text(encoding="utf-8")       # 頁尾連結
+    assert "feedback.html?type=資料錯誤" in (out / "scan.html").read_text(encoding="utf-8")    # 實價登錄頁
+    assert 'id="feedback"' in (out / "privacy.html").read_text(encoding="utf-8")
+    import page_info
+    monkeypatch.setattr(page_info, "RECAPTCHA_SITE_KEY", "site-key-123")
+    html_ = page_info.feedback_body()
+    assert "recaptcha/api.js?render=site-key-123" in html_ and 'data-key="site-key-123"' in html_ and "policies.google.com" in html_
