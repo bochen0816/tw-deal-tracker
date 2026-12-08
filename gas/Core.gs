@@ -155,11 +155,14 @@ function doPost(e) {
       var key = currentKey(dealsCached_(), code);  // 現在的特價不寄，只通知之後的
       ss.appendRow([email, code, name, status, now.toISOString(), key]);
     }
+    var mailed = false;
+    // 已確認過的信箱不再寄確認信，新商品直接生效；同一件重複送出只保留一筆
     if (!rec.confirmed && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime())) {
       sendConfirm_(email, rec.token, name);
       es.getRange(rec.row, 5).setValue(now.toISOString());
+      mailed = true;
     }
-    return json_({ok: true, status: status});
+    return json_({ok: true, status: found ? (rec.confirmed ? 'active' : 'pending') : status, added: !found, mailed: mailed});
   } finally {
     lock.releaseLock();
   }
@@ -178,6 +181,7 @@ function page_(title, html) {
 /** 信裡的連結：確認、取消單件、取消全部（刪除 email）、管理清單。 */
 function doGet(e) {
   var a = (e.parameter.a || ''), token = (e.parameter.t || ''), asJson = e.parameter.fmt === 'json';
+  if (a === 'ping') return json_({ok: true});   // 網站在使用者開始輸入 email 時先叫醒後台，送出時比較快
   if (a === 'reports') return json_({ok: true, items: reportsJson_()});
   if (a === 'hidden') return json_({ok: true, items: hiddenJson_()});
   // 網站的 my.html 用 fmt=json 呼叫；舊信件裡直接連到這裡的連結仍回傳網頁

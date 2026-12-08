@@ -188,10 +188,37 @@ def find_photo(images: list, box: list):
     return u, hits
 
 
-PHOTO_VER = 3   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
+PHOTO_VER = 4   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
 
 
-def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_DIR) -> int:
+def avoid_text(rect: tuple, img: tuple, words: list) -> tuple:
+    """切圖範圍避開照片上方或旁邊的文字（ITEM 編號、品名）；照片下半部的標籤（線上購物亦有優惠）不管。
+
+    rect＝(x0, top, x1, bottom) 預計切的範圍，img＝照片本身範圍，words＝[text, x0, x1, top, bottom, size]。
+    依序試：往下縮到文字下方（照片保留 85% 以上）→ 左邊往右縮到文字右側 → 往下縮（保留 60% 以上）；都不行就照原樣。
+    """
+    x0, top, x1, bot = rect
+    ih = img[3] - img[1]
+    mid = (img[1] + img[3]) / 2
+
+    def hits(r):
+        return [w for w in words if (w[3] + w[4]) / 2 < mid
+                and w[1] < r[2] and w[2] > r[0] and w[3] < r[3] and w[4] > r[1]]
+    hs = hits(rect)
+    if not hs:
+        return rect
+    down = (x0, max(w[4] for w in hs) + 2, x1, bot)
+    if down[3] - down[1] >= 0.85 * ih and not hits(down):
+        return down
+    right = (max(w[2] for w in hs) + 3, top, x1, bot)
+    if right[2] - right[0] >= 40 and not hits(right):
+        return right
+    if down[3] - down[1] >= 0.6 * ih and not hits(down):
+        return down
+    return rect
+
+
+def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_DIR, pages: list | None = None) -> int:
     """把指定商品（官網沒有照片的賣場限定品）在會員護照上的照片存成 webp。
 
     照 DM 原樣切下商品照片那一塊（四周留一點邊，看得出是 DM 上切的），範圍限制在
@@ -225,6 +252,8 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
             # 右邊停在價格欄左側 14pt（避開「$」「-」符號）；下緣不超過售價那行（box 下緣多留的 30pt 不用）
             x0, x1 = max(ux0 - pad, bx0), min(ux1 + pad, bx1 - 14)
             top, bot = utop - pad, min(ubot + pad, bbot - 30)
+            if pages:
+                x0, top, x1, bot = avoid_text((x0, top, x1, bot), (ux0, utop, ux1, ubot), pages[pno - 1]["words"])
             if x1 - x0 < 30 or bot - top < 30:
                 continue
             try:
@@ -293,13 +322,14 @@ def main() -> int:
             continue
         r = s.get(url, timeout=180)
         r.raise_for_status()
-        its = parse_pages(extract_words(r.content))
+        pages = extract_words(r.content)
+        its = parse_pages(pages)
         for it in its:
             it["source"] = url
         print(path, "解析到", len(its), "件")
         try:
             need = {c for c in store_only(its) if not has_photo(c)}
-            print(path, "賣場限定商品照片", save_photos(r.content, its, need), "/", len(need), "張")
+            print(path, "賣場限定商品照片", save_photos(r.content, its, need, pages=pages), "/", len(need), "張")
         except Exception as e:  # noqa: BLE001  切圖失敗不影響價格資料
             print("切圖失敗：", e, file=sys.stderr)
         all_items.extend(its)

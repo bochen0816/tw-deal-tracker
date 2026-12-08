@@ -84,11 +84,11 @@ const get = (env, a, t, c) => env.ctx.doGet({parameter: {a, t, c}});
 
 test('訂閱 → 確認信 → 確認 → 新特價寄一次 → 不重複寄 → 再降價再寄', () => {
   const env = makeEnv({deals: {'999': [D({c: '999'})]}, status: OK_STATUS});
-  assert.deepStrictEqual(post(env, 'Me@X.com', '162416'), {ok: true, status: 'pending'});
+  assert.deepStrictEqual(post(env, 'Me@X.com', '162416'), {ok: true, status: 'pending', added: true, mailed: true});
   assert.strictEqual(env.mails.length, 1);
   assert.ok(env.mails[0].subject.startsWith('請確認特價通知'));
   // 10 分鐘內再訂閱另一件：不重寄確認信
-  post(env, 'me@x.com', '999');
+  assert.deepStrictEqual(post(env, 'me@x.com', '999'), {ok: true, status: 'pending', added: true, mailed: false});
   assert.strictEqual(env.mails.length, 1);
   // 訂閱當下 999 已在特價：lastKey 已記錄
   const subs = env.sheets.subs.rows;
@@ -97,6 +97,14 @@ test('訂閱 → 確認信 → 確認 → 新特價寄一次 → 不重複寄 �
   const token = env.sheets.emails.rows[1][1];
   const done = get(env, 'confirm', token);
   assert.strictEqual(done.title, '訂閱完成');
+  // 確認過的信箱：之後追蹤新商品直接生效、不再寄確認信；同一件重複送出只保留一筆
+  const before = env.mails.length;
+  env.tick(3600e3);
+  assert.deepStrictEqual(post(env, 'me@x.com', '555'), {ok: true, status: 'active', added: true, mailed: false});
+  assert.deepStrictEqual(post(env, 'me@x.com', '555'), {ok: true, status: 'active', added: false, mailed: false});
+  assert.strictEqual(env.mails.length, before);
+  assert.strictEqual(env.sheets.subs.rows.filter(r => r[0] === 'me@x.com' && String(r[1]) === '555').length, 1);
+  get(env, 'unsub', token, '555');
   // 確認頁直接顯示追蹤清單（可取消），確認信附「管理我的追蹤」
   assert.ok(done.html.includes('目前追蹤的商品') && done.html.includes('a=unsub&') && done.html.includes('a=unsuball&'));
   assert.ok(!done.html.includes('（尚未確認）'));

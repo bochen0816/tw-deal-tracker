@@ -24,3 +24,15 @@ def test_en_name_from_url():
     assert en_name("https://www.costco.com.tw/x/SOTO-21kW-Foldable-Stove/p/1", "") == "SOTO Foldable Stove"
     assert en_name("https://www.costco.com.tw/x/tire/p/1", "") == ""
     assert en_name(None) == ""
+
+
+def test_avoid_text():
+    img = (40, 100, 120, 200)
+    # 照片上方有 ITEM 編號：往下縮到文字下方
+    item = [["ITEM", 20, 60, 98, 106, 7]]
+    assert mvm.avoid_text((35, 95, 125, 205), img, item) == (35, 108, 125, 205)
+    # 照片左邊整排品名（酒瓶旁的文字）：左邊往右縮
+    side = [["紅酒", 36, 70, 96, 110, 9], ["750ML", 36, 70, 120, 130, 7], ["160514", 36, 70, 135, 145, 7]]
+    assert mvm.avoid_text((35, 95, 125, 205), img, side) == (73, 95, 125, 205)
+    # 照片下半部的標籤不管
+    assert mvm.avoid_text((35, 95, 125, 205), img, [["線上購物", 40, 90, 190, 198, 7]]) == (35, 95, 125, 205)
