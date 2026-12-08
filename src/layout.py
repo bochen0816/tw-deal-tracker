@@ -79,7 +79,7 @@ def page(title: str, body: str, desc: str, canonical: str, root: str) -> str:
 <link rel="stylesheet" href="{root}style.css?v={CSS_VER}">{head_extras()}</head>
 <body>{'<div class="preview-bar">預覽版：測試中的版本，確認沒問題後才會更新到正式網站</div>' if PREVIEW else ''}
 <header class="nav"><div class="wrap"><a class="brand" href="{root}index.html">{brand_mark()}</a>
-<nav><a href="{root}index.html#deals">特價</a><a href="{root}scan.html">實價登錄</a><a href="{root}index.html#track">追蹤商品</a><a class="opt" href="{root}index.html#how">怎麼用</a><a class="opt" href="{root}index.html#faq">常見問題</a></nav></div></header>
+<nav><a href="{root}index.html#deals">特價</a><a href="{root}index.html#track">追蹤商品</a><a class="opt" href="{root}index.html#how">怎麼用</a><a class="opt" href="{root}index.html#faq">常見問題</a><a class="navpage" href="{root}scan.html">實價登錄</a></nav></div></header>
 <main>{body}</main>
 <footer><div class="wrap"><p>{esc(DISCLAIMER)}</p><p>商品照片與資料來源：好市多官網。{esc(SITE_NAME) + " 為暫定名稱。" if NAME_TENTATIVE else ""}<a href="{root}notify.html" style="color:var(--link);margin-left:8px">特價通知怎麼用</a><a href="{root}privacy.html" style="color:var(--link);margin-left:8px">隱私權與通知說明</a><a href="{root}feedback.html" style="color:var(--link);margin-left:8px">意見回饋</a></p></div></footer>
 </body></html>"""

@@ -250,3 +250,7 @@ table.changes td:last-child{text-align:right}
 .linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--link);cursor:pointer;margin-left:10px;padding:0;text-decoration:underline}
 .linkbtn.danger{color:#d70015;margin-left:0}.linkbtn:disabled{opacity:.5}
 .mypage .primary{font:600 17px var(--font);border:0;border-radius:980px;padding:13px 28px;cursor:pointer;background:#d70015;color:#fff;margin:16px 0 8px}
+
+/* 導覽列：前面是首頁內的段落，最後的「實價登錄」是另一頁，用分隔線區隔 */
+.nav nav a.navpage{padding-left:14px;border-left:1px solid var(--line)}
+@media (max-width:560px){.nav nav a.navpage{padding-left:0;border-left:0}}
