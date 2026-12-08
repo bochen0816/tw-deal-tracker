@@ -210,7 +210,7 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
         h = page.get_height()
         images = []
         for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=4):
-            left, bottom, right, top = obj.get_pos()
+            left, bottom, right, top = (getattr(obj, "get_bounds", None) or obj.get_pos)()   # pypdfium2 v5 改名
             images.append((left, h - top, right, h - bottom, obj))
         for it in (t for t in todo if t["page"] == pno):
             found = find_photo(images, it["box"])
