@@ -331,9 +331,13 @@ def test_ga_and_search_console_only_when_configured(tmp_path, monkeypatch):
     assert "googletagmanager" not in page and "google-site-verification" not in page
     assert "不使用追蹤 Cookie" in (out / "privacy.html").read_text(encoding="utf-8")
     assert not (out / "CNAME").exists()  # 預設網址是 github.io，不寫 CNAME
-    monkeypatch.setattr(build_site, "GA_ID", "G-TEST123")
-    monkeypatch.setattr(build_site, "GSC_VERIFY", "abc")
-    monkeypatch.setattr(build_site, "SITE_BASE", "https://example.tw")
+    def setcfg(name, value):   # 設定值被拆到多個模組使用，每個模組都要換
+        for m in list(sys.modules.values()):
+            if getattr(m, "__file__", "") and "/src/" in m.__file__ and hasattr(m, name):
+                monkeypatch.setattr(m, name, value)
+    setcfg("GA_ID", "G-TEST123")
+    setcfg("GSC_VERIFY", "abc")
+    setcfg("SITE_BASE", "https://example.tw")
     out = tmp_path / "b"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
@@ -342,7 +346,7 @@ def test_ga_and_search_console_only_when_configured(tmp_path, monkeypatch):
     assert "網站流量統計" in priv and "gaoptout" in priv and "不使用追蹤 Cookie" not in priv
     assert (out / "CNAME").read_text() == "example.tw\n"
     assert "https://example.tw/p/157668.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
-    monkeypatch.setattr(build_site, "GA_ID", "G-1');alert(1)//")  # 格式不對就不輸出
+    setcfg("GA_ID", "G-1');alert(1)//")  # 格式不對就不輸出
     assert "googletagmanager" not in build_site.head_extras()
 
 

@@ -1,0 +1,97 @@
+"""說明頁：通知怎麼用、隱私權。"""
+from __future__ import annotations
+
+
+from site_config import CONTACT_EMAIL, GA_ID, SITE_NAME, SUBSCRIBE_URL, esc
+from site_config import asset
+
+
+MANAGE_JS = asset("manage.js")
+
+
+def notify_help_body() -> str:
+    """特價通知的使用說明＋「管理我的追蹤」表單。"""
+    return f"""<div class="wrap legal">
+<h1>特價通知怎麼用</h1>
+<p>不用註冊。留下 email，你追蹤的好市多商品有新特價或再降價時，寄信通知你。</p>
+
+<h2>訂閱步驟</h2>
+<ol>
+<li><b>選商品</b>：在商品頁按「通知我」上方的欄位，或在<a href="index.html#track">首頁「追蹤想買的商品」</a>貼上好市多官網的商品網址、輸入賣場價格牌上的商品編號。</li>
+<li><b>輸入 email，按「通知我」</b>。</li>
+<li><b>到信箱按「確認訂閱」</b>：只有第一次需要。沒收到請查「垃圾郵件」或「促銷內容」，找到後按「這不是垃圾郵件」，之後的通知比較不會被擋。7 天內沒確認，資料會自動刪除。</li>
+<li><b>等通知</b>：確認後就完成了。同一個 email 之後再追蹤其他商品，不用再確認。</li>
+</ol>
+
+<h2>會收到什麼信</h2>
+<ul>
+<li>只通知<b>之後</b>的新特價或再降價。訂閱當下已經在特價的，不會另外寄信。</li>
+<li>同一個特價只通知一次；特價結束後再特價，或特價中又降價，才會再寄。</li>
+<li>一天最多一封，好幾件商品同一天特價時合併成一封，每天早上寄出。</li>
+<li>信裡有特價價格、賣場和線上比價、特價到哪天，以及價格紀錄的連結。不會寄廣告。</li>
+</ul>
+
+<h2 id="manage">查看或取消追蹤</h2>
+<ul>
+<li><b>通知信下方</b>：「不再追蹤這件」「管理追蹤清單」「取消全部通知」，按下就生效。</li>
+<li><b>確認信</b>：裡面的「管理我的追蹤」可以看到目前追蹤的所有商品，每件都能取消。</li>
+<li><b>找不到信</b>：在下面輸入 email，我們把管理連結寄到這個信箱。為了保護隱私，追蹤清單只會寄到信箱，不會直接顯示在網頁上。</li>
+</ul>
+<section class="notify manage">
+<form class="manage-form" data-url="{esc(SUBSCRIBE_URL)}" novalidate>
+<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="訂閱時用的 email" aria-label="Email" required>
+<button type="submit">寄管理連結給我</button></form>
+<p class="msg" role="status" aria-live="polite"></p>
+</section>
+<p>選「取消全部」會刪除你的 email 和所有追蹤資料，之後不會再收到任何信。</p>
+
+<h2>其他</h2>
+<ul>
+<li>一個 email 最多追蹤 50 件商品。</li>
+<li>價格每天清晨更新一次；實際價格、庫存與活動條件以好市多官網和賣場現場為準。</li>
+<li>資料怎麼處理，請看<a href="privacy.html">隱私權與通知說明</a>。</li>
+</ul>
+</div>
+<script>{MANAGE_JS}</script>"""
+
+
+def privacy_body() -> str:
+    """依個資法第 8 條應告知事項撰寫：蒐集者、目的、類別、期間／地區／對象／方式、權利、不提供的影響。"""
+    cookie_note = ("網站使用 Google Analytics 統計瀏覽情形，詳見下方「網站流量統計」。" if GA_ID
+                   else "網站本身不使用追蹤 Cookie。")
+    ga_section = ("" if not GA_ID else
+                  "<h2>網站流量統計</h2><p>本站使用 Google Analytics 了解網站的使用情形（例如瀏覽了哪些頁面、從哪裡連進來），"
+                  "它會用 Cookie 記錄匿名的瀏覽資料，不會取得你的姓名或 email，也不會和特價通知的資料連結。"
+                  "資料由 Google 處理，可能存放在台灣以外。你可以在瀏覽器封鎖 Cookie，或安裝 "
+                  "<a href=\"https://tools.google.com/dlpage/gaoptout\" rel=\"noopener\">Google Analytics 停用外掛程式</a> 拒絕統計，"
+                  "不影響網站使用。</p>")
+    contact = (f'寄信到 <a href="mailto:{esc(CONTACT_EMAIL)}">{esc(CONTACT_EMAIL)}</a>，或' if CONTACT_EMAIL else "")
+    return f"""<div class="wrap legal">
+<h1>隱私權與通知說明</h1>
+<p>本站「{esc(SITE_NAME)}」是個人製作的好市多特價整理網站，與好市多（Costco）沒有任何關係。以下說明「有特價時通知我」功能如何處理你的資料。</p>
+<h2>一、誰蒐集你的資料</h2>
+<p>{esc(SITE_NAME)}（個人經營）。聯絡方式：{contact}直接回覆任一封通知信。</p>
+<h2>二、蒐集的目的</h2>
+<p>寄送你追蹤商品的特價通知，以及第一次訂閱的確認信。不會用來寄廣告，也不會用在其他目的。</p>
+<h2>三、蒐集哪些資料</h2>
+<ul><li>你填寫的 email。</li><li>你追蹤的商品編號與名稱、訂閱狀態、訂閱時間。</li></ul>
+<p>不需要註冊，不蒐集姓名、電話、地址或付款資料。{cookie_note}</p>
+<h2>四、使用的期間、地區、對象與方式</h2>
+<ul><li>期間：從訂閱開始，到你取消為止。取消全部通知時，你的 email 會立即刪除；送出後 7 天內沒有確認的訂閱，會自動刪除。</li>
+<li>地區：資料存放在 Google 的雲端服務（Google 試算表），伺服器可能位於台灣以外。</li>
+<li>對象：只有本站使用。不會出售、出租或提供給第三方；Google 僅提供存放與寄信服務。</li>
+<li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
+<h2>賣場實價登錄</h2>
+<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的「網友實價登錄」，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
+<p>按「回報錯誤」時，只會送出商品編號、價格、到期日與你選的原因，不會記錄你是誰。你的瀏覽器會記住哪幾筆你回報過，避免重複回報。</p>
+<h2>五、你的權利與行使方式</h2>
+<p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
+<ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>
+<li>找不到信時，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，管理連結會寄到你的信箱。</li>
+<li>其他請求請{contact or "直接"}回覆任一封通知信，我們會盡快處理。</li></ul>
+<h2>六、不提供資料的影響</h2>
+<p>是否提供 email 由你自由決定。不提供只是收不到特價通知，網站其他功能都可以照常使用。</p>
+{ga_section}
+<h2>資料來源</h2>
+<p>商品、價格與照片來自好市多官網公開資訊與會員護照；實際價格、庫存與活動條件以好市多官網與賣場現場為準。</p>
+</div>"""

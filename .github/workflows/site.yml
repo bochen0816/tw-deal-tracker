@@ -8,8 +8,7 @@ on:
   push:
     branches: [main]   # 預覽版：推到 preview 分支後，手動執行本流程（只有 main 能發布）
     paths:
-      - "src/build_site.py"
-      - "src/mvm.py"
+      - "src/**"
       - "data/store_deals.json"
       - ".github/workflows/site.yml"
   workflow_dispatch:
