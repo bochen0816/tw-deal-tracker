@@ -275,9 +275,28 @@ function validateReport(b, today) {
 
 function reportKey(rec) { return rec.code + '|' + rec.price + '|' + rec.end; }
 
+var FLAG_REASONS = ['價格不對', '商品不對', '特價已經沒了', '其他'];
+var FLAGS_PER_DAY = 200;      // 全站每天最多收幾筆錯誤回報
+var FLAG_AUTO_HIDE = 3;       // 至少幾次回報才自動隱藏（且要多於登錄人數）
+
+/** 檢查一筆「回報錯誤」：只收商品編號、價格、到期日、原因，不含個人資料。 */
+function validateFlag(b) {
+  var code = String(b.code || '').trim(), price = toInt_(b.price), end = String(b.end || '').trim();
+  if (!validCode(code)) return {ok: false, error: 'bad_code'};
+  if (!(price > 0 && price <= 500000)) return {ok: false, error: 'bad_price'};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return {ok: false, error: 'bad_date'};
+  var reason = FLAG_REASONS.indexOf(b.reason) >= 0 ? b.reason : '其他';
+  return {ok: true, rec: {code: code, price: price, end: end, reason: reason}};
+}
+
+/** 錯誤回報次數夠多（至少 FLAG_AUTO_HIDE 次，且多於登錄人數）就自動隱藏。 */
+function shouldAutoHide(flagCount, reportCount) {
+  return flagCount >= Math.max(FLAG_AUTO_HIDE, (reportCount || 0) + 1);
+}
+
 if (typeof module !== 'undefined') {
   module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
-    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, addDays_: addDays_,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, addDays_: addDays_,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }

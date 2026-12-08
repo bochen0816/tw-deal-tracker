@@ -473,3 +473,27 @@ def test_build_ref():
     ref = build_site.build_ref(state, store_hist, active, comm_hist, "2026-12-01")
     assert ref["157668"]["m"] == [749, "2026-11-20"]          # 只看已結束的會員護照期別
     assert ref["157668"]["u"] == [[779, "2026-12-10", 1, "內湖店", 1], [799, "2026-11-10", 2, "中和店", 0]]
+
+
+def test_hidden_and_flag(tmp_path):
+    hidden = [("157668", 799, "2026-12-06"), ("164647", None, None)]
+    assert build_site.is_hidden("157668", 799, "2026-12-06", hidden)
+    assert not build_site.is_hidden("157668", 779, "2026-12-06", hidden)
+    assert build_site.is_hidden("164647", 1, "2030-01-01", hidden)          # 只填編號＝這件全部隱藏
+    # 自動過濾：原價比特價低、或原價跟官網差太多
+    r = {"base_price": 1000, "price": 1000}
+    assert not build_site.plausible_report({"p": 800, "o": 700}, r)
+    assert not build_site.plausible_report({"p": 800, "o": 3000}, r)
+    assert build_site.plausible_report({"p": 800, "o": 1000}, r)
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    base = state["157668"].get("base_price") or state["157668"]["price"]
+    p1, p2 = round(base * 0.8), round(base * 0.85)
+    reps = [{"c": "157668", "o": base, "p": p1, "e": "2026-12-06", "k": 1, "t": "2026-11-25"},
+            {"c": "157668", "o": base, "p": p2, "e": "2026-12-07", "k": 1, "t": "2026-11-25"}]
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps,
+                     hidden=[("157668", p1, "2026-12-06")])
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    box = page.split("網友實價登錄（僅供參考）")[1].split("</table>")[0]
+    assert build_site.money(p2) in box and build_site.money(p1) not in box
+    assert f"data-k='{p2}|2026-12-07'" in page and "a: 'flag'" in page and "data-code='157668'" in page
