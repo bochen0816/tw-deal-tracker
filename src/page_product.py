@@ -115,7 +115,7 @@ def _left_text(end: datetime | None, now: datetime) -> tuple[str, bool]:
     return ("今天結束" if left < 1 else f"剩 {math.ceil(left)} 天"), left <= 2
 
 
-NOTIFY_JS = asset("notify.js")
+NOTIFY_JS = asset("mail_notice.js") + asset("notify.js")
 
 
 def notify_form(code: str, name: str, with_script: bool = True, root: str = "../") -> str:

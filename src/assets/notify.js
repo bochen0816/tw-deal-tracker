@@ -1,4 +1,3 @@
-
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form.notify-form');
   if (!f) return;
@@ -12,7 +11,8 @@ document.addEventListener('submit', async e => {
   try {
     await fetch(f.dataset.url, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
       body: JSON.stringify({email, code: f.dataset.code, name: f.dataset.name})});
-    show('已送出。第一次使用的話，請到信箱點「確認訂閱」（沒看到請查垃圾郵件）。下次特價或再降價時會寄信給你。');
+    mailNotice(msg, email, '最後一步：到信箱點「確認訂閱」',
+      '我們剛寄了一封確認信到', '確認後，下次特價或再降價就會寄信給你；之前已經確認過這個信箱的話，不用再確認。7 天內沒確認，這筆訂閱會自動刪除。');
     f.reset();
   } catch (err) {
     show('送出失敗，請稍後再試。', true);

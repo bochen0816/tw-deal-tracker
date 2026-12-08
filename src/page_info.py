@@ -5,7 +5,7 @@ from __future__ import annotations
 from site_config import CONTACT_EMAIL, GA_ID, RECAPTCHA_SITE_KEY, SITE_NAME, SUBSCRIBE_URL, asset, esc
 
 
-MANAGE_JS = asset("manage.js")
+MANAGE_JS = asset("mail_notice.js") + asset("manage.js")
 
 
 def notify_help_body() -> str:

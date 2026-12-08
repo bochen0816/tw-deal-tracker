@@ -235,3 +235,10 @@ table.changes td:last-child{text-align:right}
 .feedback .primary[disabled]{opacity:.5;cursor:default}
 .feedback .fine a{color:var(--link)}
 .grecaptcha-badge{visibility:hidden}
+
+/* 寄信後的醒目提示 */
+.msg.mail-notice{background:#fff8e1;border:1px solid #f2c94c;border-left:5px solid #e0a800;border-radius:12px;padding:14px 16px;margin:14px 0 0;color:var(--ink);font-size:14px;line-height:1.6;text-align:left}
+.mail-notice p{margin:0 0 6px}.mail-notice .mn-title{font-size:16px;font-weight:700;color:#7a5200;margin-bottom:8px}
+.mail-notice b{display:block;font-size:15px;overflow-wrap:anywhere;margin:2px 0}.mail-notice .mn-sub{font-weight:600;margin-top:8px}
+.mail-notice ul{margin:0 0 6px;padding-left:1.3em}.mail-notice li{margin:2px 0}
+.mail-notice .mn-tail{font-size:13px;color:var(--muted);margin:8px 0 0}

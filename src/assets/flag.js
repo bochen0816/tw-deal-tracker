@@ -1,7 +1,8 @@
 <script>{
 const box = document.querySelector('.chartbox.community'), url = box && box.dataset.url;
-if (box && url) {
-  const form = box.querySelector('.flagform'), msg = form && form.querySelector('p');
+const form = box && box.querySelector('.flagform');   // 沒有網友登錄的商品頁沒有這個表單
+if (box && url && form) {
+  const msg = form.querySelector('p');
   let done = []; try { done = JSON.parse(localStorage.getItem('waitbuy-flags') || '[]'); } catch (_) {}
   let cur = null, row = null;
   box.querySelectorAll('.flagbtn').forEach(b => {

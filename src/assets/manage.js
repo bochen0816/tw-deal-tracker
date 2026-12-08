@@ -12,7 +12,8 @@ document.addEventListener('submit', async e => {
   try {
     await fetch(f.dataset.url, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
       body: JSON.stringify({a: 'manage', email})});
-    show('已送出。如果這個 email 有追蹤商品，幾分鐘內會收到「你的特價追蹤清單」，裡面有查看與取消的連結（沒看到請查垃圾郵件）。');
+    mailNotice(msg, email, '請到信箱收「你的特價追蹤清單」', '如果這個信箱有追蹤商品，幾分鐘內會寄到',
+      '信裡有查看與取消追蹤的連結。');
     f.reset();
   } catch (err) {
     show('送出失敗，請稍後再試。', true);
