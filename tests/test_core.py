@@ -497,3 +497,13 @@ def test_hidden_and_flag(tmp_path):
     box = page.split("網友實價登錄（僅供參考）")[1].split("</table>")[0]
     assert build_site.money(p2) in box and build_site.money(p1) not in box
     assert f"data-k='{p2}|2026-12-07'" in page and "a: 'flag'" in page and "data-code='157668'" in page
+
+
+def test_store_compare():
+    rows = [{"ch": "store", "p": 579.0, "sd": "2026-11-30", "ed": "2026-12-20"},
+            {"ch": "store", "p": 599.0, "sd": "2026-09-01", "ed": "2026-09-20"},
+            {"ch": "store", "p": 549.0, "sd": "2026-06-01", "ed": "2026-06-20"}]
+    t = build_site.store_compare(rows, "2026-12-08")
+    assert "這期 $579" in t and "比上一期（09/01）便宜 $20" in t and "最低是 06/01 那期的 $549" in t and "共 3 期" in t
+    assert build_site.store_compare(rows[:1], "2026-12-08") == ""
+    assert "本站記錄以來最低" in build_site.store_compare(rows[:2], "2026-12-08")

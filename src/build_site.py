@@ -325,7 +325,7 @@ def is_hidden(code: str, price, end: str, hidden: list[tuple]) -> bool:
 
 
 COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌登錄，系統自動辨識與檢查，沒有人工查證，可能有誤，僅供參考；"
-                  "出清品賣完不補，不一定每家都還有貨；實際價格、庫存與活動以賣場現場為準。不會因此寄送通知。")
+                  "實際價格、庫存與活動以賣場現場為準。不會因此寄送通知。")
 
 
 def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool = True) -> str:
@@ -417,7 +417,7 @@ b.forEach((x,i)=>{x.onclick=()=>go(i);x.onkeydown=e=>{const d=e.key==='ArrowRigh
 TAB_INTRO = [
     "<p class='tabintro'>好市多官方「會員護照」的賣場特價，全台賣場同價，一期一期公布。</p>",
     "<p class='tabintro'>好市多官網「線上購物」的價格，本站每天記錄。</p>",
-    "<p class='tabintro'>網友在賣場拍特價牌登錄的價格。可能是會員護照的特價（標「同會員護照」），也可能是賣場的出清品；出清品賣完不補，不一定每家都還有貨。</p>",
+    "<p class='tabintro'>網友在賣場拍特價牌登錄的價格。跟會員護照同一個特價的，會標「同會員護照」。</p>",
 ]
 
 
@@ -433,6 +433,22 @@ def hist_tabs(store_html: str, online_html: str, comm_html: str, store_live: boo
     return f'<div class="hists"><div class="tabs"><div class="tabbar" role="tablist" aria-label="價格紀錄">{bar}</div>{panels}</div></div>{TABS_JS}{FLAG_JS}'
 
 
+def store_compare(rows: list[dict], today: str) -> str:
+    """會員護照：這一期（或最近一期）跟以前比，一句話講結論。rows 已依結束日由新到舊排序。"""
+    if len(rows) < 2:
+        return ""
+    cur, prev = rows[0], rows[1]
+    low = min(rows, key=lambda r: r["p"])
+    label = "這期" if cur["sd"] and cur["sd"] <= today <= cur["ed"] else ("下一期" if cur["sd"] > today else "最近一期")
+    diff = prev["p"] - cur["p"]
+    vs = (f"比上一期（{_md(prev['sd'] or prev['ed'])}）便宜 {money(diff)}" if diff > 0 else
+          f"比上一期（{_md(prev['sd'] or prev['ed'])}）貴 {money(-diff)}" if diff < 0 else "跟上一期一樣")
+    best = ("，是本站記錄以來最低" if cur["p"] <= low["p"] else
+            f"；最低是 {_md(low['sd'] or low['ed'])} 那期的 {money(low['p'])}")
+    return (f"<p class='cmpline'><b>{label} {money(cur['p'])}，{vs}{best}。</b>"
+            f"<span class='fine'>本站記錄以來共 {len(rows)} 期。</span></p>")
+
+
 def store_history_box(rows: list[dict], today: str) -> str:
     """賣場特價紀錄（官方）：會員護照每一期。網友登錄另有一框，不混在一起。"""
     rows = sorted([r for r in rows if r["ch"] == "store"], key=lambda r: (r["ed"], r["sd"]), reverse=True)
@@ -446,7 +462,7 @@ def store_history_box(rows: list[dict], today: str) -> str:
             off = f"，省 {money(r['a'])}" if r.get("a") else ""
             wk = "，平日限定" if r["wk"] else ""
             trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
-        body = svg_periods(rows, today) + f"<table class='changes'>{trs}</table>"
+        body = store_compare(rows, today) + svg_periods(rows, today) + f"<table class='changes'>{trs}</table>"
     return (f"<div class='chartbox'><h3>會員護照特價紀錄</h3>{body}"
             "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
             "本站從 2026/11/30 開始保存。</p></div>")
@@ -537,8 +553,9 @@ def svg_periods(rows: list[dict], today: str, width: int = 640, height: int = 17
     tx = x(today)
     out.append(f"<line x1='{tx:.1f}' x2='{tx:.1f}' y1='{T}' y2='{T + H}' class='today'/>"
                f"<text x='{tx:.1f}' y='{height - 8}' text-anchor='middle' class='ax'>今天</text>")
-    out.append(f"<text x='{L}' y='{height - 8}' class='ax'>{esc(d0.strftime('%Y-%m-%d'))}</text>")
-    if (d1 - d(today)).days > 3:
+    if tx - L > 70:   # 標籤太近會重疊，就只留「今天」
+        out.append(f"<text x='{L}' y='{height - 8}' class='ax'>{esc(d0.strftime('%Y-%m-%d'))}</text>")
+    if L + W - tx > 70:
         out.append(f"<text x='{L + W}' y='{height - 8}' text-anchor='end' class='ax'>{esc(d1.strftime('%Y-%m-%d'))}</text>")
     return (f"<svg viewBox='0 0 {width} {height}' class='chart' role='img' aria-label='會員護照特價期間圖'>"
             + "".join(out) + "</svg>")
@@ -727,6 +744,7 @@ footer p{margin:0 0 6px;max-width:60em}
 .tabs .chartbox,.tabs .chartbox.community{background:none;padding:0;border-radius:0}
 .tabs .chartbox>h3{display:none}
 .tabintro{font-size:13px;color:var(--muted);margin:0 0 12px}
+.cmpline{margin:0 0 8px;font-size:15px}.cmpline .fine{display:block;font-size:12px;margin-top:2px}
 .chart .seg{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
 .chart .base{stroke:var(--muted);stroke-dasharray:4 4;stroke-width:1}
 .chart .today{stroke:#c7c7cc;stroke-width:1}
@@ -1257,7 +1275,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
   <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
   <details><summary>什麼是「實價登錄」？</summary><p>在賣場看到特價，用手機打開<a href="scan.html">實價登錄</a>拍下特價牌，系統會自動認出商品編號、原價、折扣和期限，確認後按「登錄這個價格」。你會馬上看到比線上便宜多少、會員護照有沒有更低價；登錄的價格會留在商品頁，之後大家要買之前都能拿來比價。照片只在你的手機上辨識，不會上傳，也不會公開你的任何資料。</p></details>
-  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。登錄後，網站白天每 3 小時更新一次就會出現。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的「網友實價登錄」，和官方紀錄分開，方便之後比價。看到錯的，可以在商品頁按「回報錯誤」，累積 3 次以上會自動隱藏，管理者也會檢查。出清品不一定每家都還有貨，實際以賣場現場為準。</p></details>
+  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。登錄後，網站白天每 3 小時更新一次就會出現。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的「網友實價登錄」，和官方紀錄分開，方便之後比價。看到錯的，可以在商品頁按「回報錯誤」，累積 3 次以上會自動隱藏，管理者也會檢查。實際以賣場現場為準。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
