@@ -28,6 +28,18 @@
 - **注意**：Chrome 同時登入多個 Google 帳號時，Apps Script 編輯器會「找不到網頁」。改程式前請只登入 waitbuy.tw@gmail.com
 - 更新程式：貼上新程式 → 儲存 → 部署 → 管理部署作業 → 編輯 → 版本選「新版本」→ 部署（網址不變）
 
+## 自動部署（推到 main 就自動更新後台）
+- `.github/workflows/gas-deploy.yml`：gas/ 有改動並推到 main → 跑後台測試 → clasp 上傳全部 .gs 與 appsscript.json → 更新現有部署（網址不變）
+- **clasp push 會用 gas/ 的檔案整個取代編輯器裡的程式**：之後不要直接在編輯器改程式，改了也會被下次部署蓋掉
+- 一次性設定（waitbuy.tw@gmail.com 本人操作，憑證不要貼到任何對話）：
+  1. 開 https://script.google.com/home/usersettings ，把「Google Apps Script API」切到開啟
+  2. 在 GitHub 專案頁 → 綠色「Code」→「Codespaces」→「Create codespace on main」（瀏覽器裡的終端機，不用安裝任何東西）
+  3. 在終端機執行 `npx -y @google/clasp@2.4.2 login --no-localhost`，打開它給的網址，用 waitbuy 帳號登入並允許，把網頁顯示的授權碼貼回終端機
+  4. 執行 `gh secret set CLASPRC_JSON < ~/.clasprc.json`，把憑證存進 GitHub 的加密設定
+  5. 執行 `rm ~/.clasprc.json`，然後關掉並刪除這個 Codespace
+  6. 到 GitHub「Actions」→「gas-deploy」→「Run workflow」跑一次，確認成功
+- 憑證失效（例如改密碼、撤銷授權）時，部署會失敗並寄信通知，重做第 3～4 步即可
+
 ## 部署（用網站專用 Gmail，只需做一次）
 1. 用網站專用 Gmail 建立一份 Google 試算表，命名「通知後台」
 2. 試算表 → 擴充功能 → Apps Script（這樣程式會綁定在這份試算表上，才有「通知後台」選單）

@@ -1,0 +1,53 @@
+name: gas-deploy
+
+# 通知後台（Google Apps Script）自動部署：gas/ 有改動並推到 main 時，
+# 先跑後台測試，通過才用 clasp 上傳程式並更新現有部署（網址不變）。
+# 需要一次性設定：GitHub Secrets 的 CLASPRC_JSON（waitbuy 帳號的 clasp 授權），見 gas/README.md。
+# 沒設定 CLASPRC_JSON 時只跑測試、不部署。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gas/**"
+      - ".github/workflows/gas-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gas-deploy
+  cancel-in-progress: false
+
+env:
+  SCRIPT_ID: 1OQX4-4p1VBZobt3O0sJE25PjqyOTjJr7ovE6Kh_6G5r7pKdnXtpKKNaF
+  DEPLOYMENT_ID: AKfycbzScD8Hglz9Rm4ZngispcUReGPBaeAatBxgP5USIts4j9sivJBUpUyZg8AuByvihZFpXQ
+  CLASP: "@google/clasp@2.4.2"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: 後台測試
+        run: node --test tests/gas_logic.test.js tests/gas_flow.test.js
+      - name: 上傳程式並更新部署
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then
+            echo "::notice::還沒設定 CLASPRC_JSON，只跑測試、不部署（設定方式見 gas/README.md）"
+            exit 0
+          fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
+          cd gas
+          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+          printf 'README.md\n.clasp.json\n' > .claspignore
+          npx -y "$CLASP" push -f
+          npx -y "$CLASP" deploy -i "$DEPLOYMENT_ID" -d "GitHub ${GITHUB_SHA::7}"
+          rm -f ~/.clasprc.json
