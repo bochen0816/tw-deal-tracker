@@ -14,3 +14,4 @@ for path in sorted(set(re.findall(r"/mediapermalink/fy\d+p\d+-[\w-]*pdf", html))
     codes = {c for it in its for c in it["codes"]}
     n += mvm.save_photos(data, its, codes, "probe")
 print("saved", n)
+# rerun
