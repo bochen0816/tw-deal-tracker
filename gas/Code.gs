@@ -17,6 +17,8 @@ var SHEET_SUBS = 'subs';
 var SHEET_EMAILS = 'emails';
 var SHEET_STATUS = '狀態';
 var SHEET_REPORTS = 'reports';
+var SHEET_HIDE = '隱藏網友登錄';   // 管理者手動填：要從網站拿掉的網友登錄
+var SHEET_FLAGS = '錯誤回報';       // 網友按「回報錯誤」累積在這裡
 
 function cfg_() {
   var p = PropertiesService.getScriptProperties();
@@ -94,6 +96,53 @@ function reportsJson_() {
   return out;
 }
 
+function hideSheet_() { return sheet_(SHEET_HIDE, ['商品編號', '價格（空白＝這件全部）', '到期日（空白＝這個價格全部）', '原因', '加入日期']); }
+function flagsSheet_() { return sheet_(SHEET_FLAGS, ['key', '商品編號', '價格', '到期日', '回報次數', '原因', '第一次', '最近一次', '已自動隱藏']); }
+
+function ymd_(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd') : String(v || '').trim(); }
+
+/** 收一筆「回報錯誤」。同一筆登錄只記一列，累計次數與原因。 */
+function addFlag_(b) {
+  var v = validateFlag(b);
+  if (!v.ok) return json_(v);
+  var rec = v.rec, today = todayTw_(), props = PropertiesService.getScriptProperties();
+  var dayKey = 'flag:' + today, n = Number(props.getProperty(dayKey) || 0);
+  if (n >= FLAGS_PER_DAY) return json_({ok: false, error: 'busy'});
+  props.setProperty(dayKey, String(n + 1));
+  var sh = flagsSheet_(), rows = sh.getDataRange().getValues(), key = reportKey(rec), now = new Date().toISOString();
+  for (var i = 1; i < rows.length; i++) {
+    if (rows[i][0] === key) {
+      var reasons = String(rows[i][5] || '');
+      if (reasons.indexOf(rec.reason) < 0) reasons = reasons ? reasons + '、' + rec.reason : rec.reason;
+      sh.getRange(i + 1, 5, 1, 4).setValues([[Number(rows[i][4] || 0) + 1, reasons, rows[i][6], now]]);
+      return json_({ok: true});
+    }
+  }
+  sh.appendRow([key, rec.code, rec.price, rec.end, 1, rec.reason, now, now, '']);
+  return json_({ok: true});
+}
+
+/** 公開：要隱藏的網友登錄 [[編號, 價格或 null, 到期日或 null], ...]（管理者手動＋錯誤回報自動）。 */
+function hiddenJson_() {
+  var out = [], counts = {};
+  reportsSheet_().getDataRange().getValues().forEach(function (r, i) { if (i > 0) counts[r[0]] = Number(r[8] || 1); });
+  hideSheet_().getDataRange().getValues().forEach(function (r, i) {
+    var code = String(r[0] || '').trim();
+    if (i === 0 || !validCode(code)) return;
+    var price = toInt_(r[1]);
+    out.push([code, price > 0 ? price : null, ymd_(r[2]) || null]);
+  });
+  var fs = flagsSheet_(), rows = fs.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    var end = ymd_(rows[i][3]), key = rows[i][1] + '|' + rows[i][2] + '|' + end;
+    if (shouldAutoHide(Number(rows[i][4] || 0), counts[key])) {
+      out.push([String(rows[i][1]), Number(rows[i][2]), end]);
+      if (rows[i][8] !== '是') fs.getRange(i + 1, 9).setValue('是');
+    }
+  }
+  return out;
+}
+
 /** 刪掉過期一天以上的回報。 */
 function pruneReports_() {
   var sh = reportsSheet_(), rows = sh.getDataRange().getValues(), cut = addDays_(todayTw_(), -1), n = 0;
@@ -125,7 +174,8 @@ function setup() {
  * 只是警告，不影響程式寫入，也不影響篩選、排序與篩選器檢視畫面。重複執行不會疊加。
  */
 function protectSheets() {
-  [SHEET_SUBS, SHEET_EMAILS, SHEET_STATUS, SHEET_REPORTS].forEach(function (name) {
+  hideSheet_(); flagsSheet_();
+  [SHEET_SUBS, SHEET_EMAILS, SHEET_STATUS, SHEET_REPORTS, SHEET_FLAGS].forEach(function (name) {
     var sh = book_().getSheetByName(name);
     if (!sh) return;
     sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
@@ -185,6 +235,7 @@ function doPost(e) {
     var body = {};
     try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ok: false, error: 'bad_request'}); }
     if (body.a === 'report') return addReport_(body);
+    if (body.a === 'flag') return addFlag_(body);
     var email = normalizeEmail(body.email), code = String(body.code || '');
     var name = String(body.name || '').slice(0, 120);
     if (!email) return json_({ok: false, error: 'bad_email'});
@@ -288,6 +339,7 @@ function page_(title, html) {
 function doGet(e) {
   var a = (e.parameter.a || ''), token = (e.parameter.t || '');
   if (a === 'reports') return json_({ok: true, items: reportsJson_()});
+  if (a === 'hidden') return json_({ok: true, items: hiddenJson_()});
   if (!token) return page_('連結不完整', '<p>請從通知信中的連結開啟。</p>');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);

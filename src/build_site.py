@@ -285,15 +285,47 @@ def load_reports(url: str | None) -> list[dict]:
 
 
 def plausible_report(rep_: dict, r: dict | None) -> bool:
-    """跟官網價格差太多的回報不顯示（多半是辨識或輸入錯誤）。"""
+    """自動過濾：跟官網價格差太多、原價比特價低的登錄不顯示（多半是辨識或輸入錯誤）。"""
+    o = rep_.get("o")
+    if o and o < rep_["p"]:
+        return False
     if not r:
         return True
     base = r.get("base_price") or r.get("price")
-    return not base or base * 0.2 <= rep_["p"] <= base * 1.2
+    if not base:
+        return True
+    if not base * 0.2 <= rep_["p"] <= base * 1.2:
+        return False
+    # 特價牌上的原價應該跟官網原價差不多（賣場與線上價格可能略有不同）
+    return not o or base * 0.6 <= o <= base * 1.5
 
 
-COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌登錄，系統自動辨識與檢查，沒有人工查證，僅供參考；"
-                  "實際價格、庫存與活動以賣場現場為準。到期自動下架（價格牌沒寫期限的保留 7 天），不會因此寄送通知。")
+def load_hidden(url: str | None) -> list[tuple]:
+    """後台的隱藏清單（管理者手動＋錯誤回報累積自動）：[(編號, 價格或 None, 到期日或 None)]。讀不到就當作沒有。"""
+    if not url:
+        return []
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url + ("&" if "?" in url else "?") + "a=hidden", timeout=25) as r:
+            items = json.loads(r.read().decode("utf-8")).get("items", [])
+    except Exception as e:  # noqa: BLE001
+        print(f"讀取隱藏清單失敗，略過：{e}")
+        return []
+    out = []
+    for x in items:
+        if isinstance(x, list) and len(x) == 3 and re.fullmatch(r"\d{6,7}", str(x[0])):
+            out.append((str(x[0]), int(x[1]) if isinstance(x[1], (int, float)) and x[1] else None,
+                        str(x[2]) if x[2] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x[2])) else None))
+    return out
+
+
+def is_hidden(code: str, price, end: str, hidden: list[tuple]) -> bool:
+    """價格或到期日空白代表「這件（這個價格）全部隱藏」。"""
+    return any(c == str(code) and (p is None or int(p) == int(price)) and (e is None or e == end) for c, p, e in hidden)
+
+
+COMMUNITY_NOTE = ("來源：網友在賣場拍特價牌登錄，系統自動辨識與檢查，沒有人工查證，可能有誤，僅供參考；"
+                  "各分店不一定相同，實際價格、庫存與活動以賣場現場為準。不會因此寄送通知。")
 
 
 def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool = True) -> str:
@@ -308,42 +340,104 @@ def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool
     return f"<li>{item}<b>{money(r['p'])}</b><span class='fine'>{was} {meta}</span></li>"
 
 
-def community_box(reports: list[dict]) -> str:
-    """商品頁：網友回報（僅供參考）。沒有回報就不顯示。"""
-    if not reports:
-        return ""
-    lis = "".join(_report_line(r) for r in reports[:6])
-    return (f"<div class='chartbox community'><h3>網友登錄的賣場實價（僅供參考）</h3><ul>{lis}</ul>"
+def community_box(reports: list[dict], past: list[dict] | None = None, today: str = "", code: str = "") -> str:
+    """商品頁「網友實價登錄」：進行中＋已到期的網友登錄，和官方紀錄分開。沒有資料也顯示，邀請登錄。"""
+    rows = [dict(r, live=True) for r in reports]
+    seen = {(int(r["p"]), r["e"]) for r in reports}
+    for h in past or []:
+        if h["ed"] < today and (int(h["p"]), h["ed"]) not in seen:
+            rows.append({"p": h["p"], "o": h.get("b"), "e": h["ed"], "s": h.get("st") or [], "k": h.get("k") or 1,
+                         "live": False})
+    rows.sort(key=lambda r: r["e"], reverse=True)
+    if not rows:
+        body = ("<p class='fine'>還沒有人登錄這件的賣場價格。</p>"
+                "<p><a class='more-link' href='../scan.html'>在賣場看到這件特價？拍一張登錄 ›</a></p>")
+    else:
+        trs = ""
+        for r in rows[:12]:
+            when = f"至 {_md(r['e'])}" + ("（進行中）" if r["live"] else "（已結束）")
+            off = f"，省 {money(r['o'] - r['p'])}" if r.get("o") and r["o"] > r["p"] else ""
+            where = "、".join(esc(x) for x in (r.get("s") or [])[:2])
+            key = f"{int(r['p'])}|{r['e']}"
+            trs += (f"<tr><td>{esc(when)}</td><td>{money(r['p'])}<span class='fine'>{off}"
+                    f"{'・' + where if where else ''}・{int(r.get('k') or 1)} 人</span>"
+                    f"<button type='button' class='flagbtn' data-k='{esc(key)}'>回報錯誤</button></td></tr>")
+        body = (f"<table class='changes'>{trs}</table>"
+                "<p><a class='more-link' href='../scan.html'>在賣場看到特價？拍一張登錄 ›</a></p>")
+    flag_ui = ("" if not rows else
+               "<div class='flagform' hidden><p>這筆登錄哪裡不對？</p><div class='reasons'>"
+               + "".join(f"<button type='button' data-r='{x}'>{x}</button>" for x in ("價格不對", "商品不對", "特價已經沒了", "其他"))
+               + "</div><p class='fine'>回報不會記錄你是誰。累積 3 次以上會自動從網站隱藏，管理者也會檢查。</p></div>")
+    return (f"<div class='chartbox community' data-code='{esc(code)}' data-url='{esc(SUBSCRIBE_URL or '')}'><h3>網友實價登錄（僅供參考）</h3>{body}{flag_ui}"
             f"<p class='fine'>{COMMUNITY_NOTE}</p></div>")
 
 
+FLAG_JS = r"""<script>{
+const box = document.querySelector('.chartbox.community'), url = box && box.dataset.url;
+if (box && url) {
+  const form = box.querySelector('.flagform'), msg = form && form.querySelector('p');
+  let done = []; try { done = JSON.parse(localStorage.getItem('waitbuy-flags') || '[]'); } catch (_) {}
+  let cur = null, row = null;
+  box.querySelectorAll('.flagbtn').forEach(b => {
+    if (done.includes(box.dataset.code + '|' + b.dataset.k)) { b.textContent = '已回報'; b.disabled = true; }
+    b.onclick = () => {
+      if (row) row.remove();
+      cur = b; row = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 2;
+      msg.textContent = '這筆登錄哪裡不對？'; form.hidden = false; td.appendChild(form); row.appendChild(td);
+      b.closest('tr').after(row);
+    };
+  });
+  form.querySelectorAll('[data-r]').forEach(r => r.onclick = async () => {
+    const [p, e] = cur.dataset.k.split('|');
+    form.querySelectorAll('button').forEach(x => x.disabled = true);
+    try {
+      await fetch(url, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        body: JSON.stringify({a: 'flag', code: box.dataset.code, price: p, end: e, reason: r.dataset.r})});
+      done.push(box.dataset.code + '|' + cur.dataset.k);
+      try { localStorage.setItem('waitbuy-flags', JSON.stringify(done.slice(-200))); } catch (_) {}
+      cur.textContent = '已回報，謝謝'; cur.disabled = true;
+      form.hidden = true; box.appendChild(form); row.remove(); row = null;
+    } catch (_) { msg.textContent = '送出失敗，請稍後再試。'; }
+    form.querySelectorAll('button').forEach(x => x.disabled = false);
+  });
+}
+}</script>"""
+
+
+TABS_JS = """<script>document.querySelectorAll('.tabs').forEach(t=>{const b=[...t.querySelectorAll('[role=tab]')],p=[...t.querySelectorAll('[role=tabpanel]')];
+const go=i=>{b.forEach((x,j)=>{x.setAttribute('aria-selected',j===i);x.tabIndex=j===i?0:-1});p.forEach((x,j)=>x.hidden=j!==i)};
+b.forEach((x,i)=>{x.onclick=()=>go(i);x.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){const k=(i+d+b.length)%b.length;go(k);b[k].focus()}}})})</script>"""
+
+
+def hist_tabs(store_html: str, online_html: str, comm_html: str, store_live: bool, n_comm: int) -> str:
+    """商品頁價格紀錄：賣場特價／線上價格／網友登錄 三個分頁，預設顯示正在特價的那邊。"""
+    tabs = [("賣場特價", store_html), ("線上價格", online_html),
+            ("網友登錄" + (f" <span class='cnt'>{n_comm}</span>" if n_comm else ""), comm_html)]
+    sel = 0 if store_live else 1
+    bar = "".join(f'<button type="button" role="tab" id="tab{i}" aria-controls="tp{i}" aria-selected="{str(i == sel).lower()}"'
+                  f'{"" if i == sel else " tabindex=\"-1\""}>{t}</button>' for i, (t, _) in enumerate(tabs))
+    panels = "".join(f'<div role="tabpanel" id="tp{i}" aria-labelledby="tab{i}"{"" if i == sel else " hidden"}>{h}</div>'
+                     for i, (_, h) in enumerate(tabs))
+    return f'<div class="hists"><div class="tabs"><div class="tabbar" role="tablist" aria-label="價格紀錄">{bar}</div>{panels}</div></div>{TABS_JS}{FLAG_JS}'
+
+
 def store_history_box(rows: list[dict], today: str) -> str:
-    """賣場特價紀錄：會員護照每一期，加上已到期的網友分享（標「網友分享」）。進行中的分享在上方另一框。"""
-    rows = [r for r in rows if r["ch"] == "store" or (r["ch"] == "community" and r["ed"] < today)]
-    rows.sort(key=lambda r: (r["ed"], r["sd"]), reverse=True)
-    has_share = any(r["ch"] == "community" for r in rows)
+    """賣場特價紀錄（官方）：會員護照每一期。網友登錄另有一框，不混在一起。"""
+    rows = sorted([r for r in rows if r["ch"] == "store"], key=lambda r: (r["ed"], r["sd"]), reverse=True)
     if not rows:
         body = "<p class='fine'>本站開始記錄以來，這件還沒上過會員護照的賣場特價。</p>"
     else:
         trs = ""
         for r in rows[:12]:
-            off = f"，省 {money(r['a'])}" if r.get("a") else ""
-            if r["ch"] == "community":
-                where = "、".join(esc(x) for x in (r.get("st") or [])[:2])
-                who = f"・{where}" if where else ""
-                trs += (f"<tr><td>至 {esc(_md(r['ed']))}<span class='tag-share'>網友登錄</span></td>"
-                        f"<td>{money(r['p'])}<span class='fine'>{off}{who}・{int(r.get('k') or 1)} 人</span></td></tr>")
-                continue
             when = f"{r['sd'].replace('-', '/')}–{_md(r['ed'])}" if r["sd"] else f"至 {_md(r['ed'])}"
             tag = "（進行中）" if r["sd"] and r["sd"] <= today <= r["ed"] else ("（即將開始）" if r["sd"] > today else "")
+            off = f"，省 {money(r['a'])}" if r.get("a") else ""
             wk = "，平日限定" if r["wk"] else ""
             trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
         body = f"<table class='changes'>{trs}</table>"
-    share_note = ("標「網友登錄」的是網友在賣場拍特價牌登錄、已經到期的特價，沒有人工查證，僅供參考，"
-                  "各分店不一定相同。" if has_share else "")
     return (f"<div class='chartbox'><h3>賣場特價紀錄</h3>{body}"
             "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
-            f"本站從 2026/11/30 開始保存。{share_note}</p></div>")
+            "本站從 2026/11/30 開始保存。</p></div>")
 
 
 def load_history(path: str) -> dict[str, list[tuple[str, float]]]:
@@ -574,12 +668,30 @@ footer p{margin:0 0 6px;max-width:60em}
 .verdict li{margin:4px 0}
 .chartbox{background:var(--tile);border-radius:18px;padding:20px}
 .hists{display:grid;gap:16px;align-content:start}
+.tabs{background:var(--tile);border-radius:18px;padding:6px 20px 20px}
+.tabbar{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 -4px 14px;overflow-x:auto;scrollbar-width:none}
+.tabbar button{font:inherit;font-size:14px;color:var(--muted);background:none;border:0;padding:12px 10px 10px;cursor:pointer;
+  border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabbar button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.tabbar button:focus-visible{outline:2px solid #0071e3;outline-offset:-2px;border-radius:6px}
+.tabbar .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:980px;background:#fff4d6;color:#7a5200;font-size:11px;font-weight:600;line-height:18px;text-align:center}
+.tabs .chartbox,.tabs .chartbox.community{background:none;padding:0;border-radius:0}
+.tabs .chartbox>h3{display:none}
+.flagbtn{font:inherit;font-size:12px;color:var(--muted);background:none;border:0;padding:0 0 0 8px;cursor:pointer;text-decoration:underline}
+.flagbtn:disabled{text-decoration:none;cursor:default}
+.flagform{background:#fff;border-radius:12px;padding:12px 14px;margin:6px 0;text-align:left}
+.community .changes td:first-child{white-space:nowrap;padding-right:12px}
+.flagform p{margin:0 0 8px;font-size:14px}.flagform .fine{margin:8px 0 0;font-size:12px}
+.reasons{display:flex;flex-wrap:wrap;gap:8px}
+.reasons button{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:980px;padding:6px 12px;cursor:pointer}
 .community{background:#f2f2ef}.community ul,.community-home ul{list-style:none;padding:0;margin:8px 0}
 .community li,.community-home li{padding:6px 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:15px}
 .community li b,.community-home li b{margin-right:6px}.community .src,.community-home .src{font-size:13px;white-space:nowrap}
 .community-home{margin:72px 0 0}.community-home .head h2{font-size:32px}
 .community-home>.fine{margin:8px 0 24px;max-width:60em}
 .flag.share{background:#fff4d6;color:#7a5200;font-weight:600}
+.chnote{font-size:13px;color:var(--muted);background:#fff8e6;border-radius:12px;padding:10px 14px;margin:4px 0 16px}
+.chnote a{white-space:nowrap}
 .tag-share{display:inline-block;margin-left:6px;background:#fff4d6;color:#7a5200;font-size:11px;font-weight:600;padding:1px 7px;border-radius:980px;vertical-align:1px}
 .chartbox h3{font-size:15px;font-weight:600;margin:0 0 6px}
 .chart{width:100%;height:auto;display:block}
@@ -716,8 +828,9 @@ const SCOPES = {
   soon:      {ch: 'o', label: '即將結束', test: d => d.ch === 'o' && d.a && left(d) !== null && left(d) <= 7},
   drop:      {ch: 'o', label: '最近降價', test: d => d.ch === 'o' && d.d},
   all:       {ch: 'o', label: '所有商品', test: () => true},
+  user:      {ch: 'u', label: '進行中',   test: d => d.ch === 'u'},
 };
-const CH = {s: '賣場特價', o: '線上特價'};
+const CH = {s: '賣場特價', o: '線上特價', u: '網友登錄的賣場實價'};
 const DEFAULT = DEALS.some(SCOPES.store.test) ? 'store' : DEALS.some(SCOPES.storenext.test) ? 'storenext' : 'promo';
 const SORTS = {
   pct:   d => -(d.ap || d.d || 0),
@@ -759,6 +872,7 @@ function matchQ(d) {
   return st.q.toLowerCase().split(/\s+/).every(t => n.includes(t));
 }
 function card(d) {
+  if (d.ch === 'u') return userCard(d);
   const href = d.ch === 's' && !d.pg ? `https://www.costco.com.tw/search?text=${encodeURIComponent(d.c)}` : `p/${encodeURIComponent(d.c)}.html`;
   const ext = href.startsWith('http') ? ' target="_blank" rel="nofollow noopener"' : '';
   const pct = d.ap || d.d;
@@ -776,10 +890,21 @@ function card(d) {
 <div class="price${was ? ' sale' : ''}">${fmt(d.p)}${was ? `<s>${fmt(was)}</s>` : ''}</div>
 ${meta ? `<div class="meta${urgent ? ' urgent' : ''}">${meta}</div>` : ''}</a>`;
 }
+function userCard(d) {
+  const img = d.im ? `<img src="${IMG}${esc(d.im)}" alt="" loading="lazy" decoding="async">` : '<span class="none">沒有照片</span>';
+  const l = left(d), meta = l === null ? '' : l < 1 ? '今天結束' : `剩 ${Math.ceil(l)} 天`;
+  const inner = `<div class="ph">${img}${d.ap ? `<span class="badge">-${Math.round(d.ap)}%</span>` : ''}<span class="flag share">網友登錄</span></div>
+<div class="name">${esc(d.n)}</div>
+<div class="price${d.a ? ' sale' : ''}">${fmt(d.p)}${d.a ? `<s>${fmt(d.b)}</s>` : ''}</div>
+${meta ? `<div class="meta${l <= 2 ? ' urgent' : ''}">${meta}</div>` : ''}<div class="meta">${d.sto ? esc(d.sto) + '・' : ''}${d.cnt} 人登錄</div>`;
+  return d.pg ? `<a class="card" href="p/${encodeURIComponent(d.c)}.html">${inner}</a>`
+    : `<div class="card">${inner}<div class="meta">官網沒有這件，品名取自特價牌</div></div>`;
+}
 function renderTabs() {
   const ch = SCOPES[st.scope].ch;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.ch === ch));
   $('#title').textContent = CH[ch];
+  $('#chnote').hidden = ch !== 'u';
   $('#scopes').innerHTML = Object.entries(SCOPES).filter(([, s]) => s.ch === ch).map(([k, s]) => {
     const n = k === 'all' ? '' : `<small>${DEALS.filter(s.test).length}</small>`;
     return `<button data-scope="${k}" aria-pressed="${k === st.scope}">${s.label}${n}</button>`;
@@ -811,6 +936,8 @@ function render() {
       offer = `<p>每天比對價格，比前一次便宜的商品會出現在這裡。</p><button class="more-link" data-go="promo">先看特價中的商品 ›</button>`;
     else if (st.scope === 'store' && !st.q && !st.cat && DEALS.some(SCOPES.storenext.test))
       offer = `<p>這一期賣場特價還沒開始。</p><button class="more-link" data-go="storenext">看即將開始的賣場特價 ›</button>`;
+    else if (st.scope === 'user' && !st.q && !st.cat)
+      offer = `<p>目前還沒有網友登錄進行中的賣場價格。</p><a class="more-link" href="scan.html">在賣場看到特價？拍一張登錄 ›</a>`;
     else if (st.q && st.scope !== 'all')
       offer = `<p>在「${scopeName}」裡找不到「${esc(st.q)}」。</p><button class="more-link" data-go="all">改搜尋所有商品 ›</button>`;
     else offer = '<p>沒有符合條件的商品，試試其他關鍵字或分類。</p>';
@@ -843,7 +970,7 @@ function pagerHTML(cur, total) {
     btn(cur + 1, '下一頁 ›', 'step');
 }
 function goChannel(ch) {
-  st.scope = ch === 's' ? (DEALS.some(SCOPES.store.test) ? 'store' : 'storenext') : 'promo';
+  st.scope = ch === 's' ? (DEALS.some(SCOPES.store.test) ? 'store' : 'storenext') : ch === 'u' ? 'user' : 'promo';
   st.cat = ''; st.page = 1; render();
 }
 let timer;
@@ -967,8 +1094,39 @@ def community_section(recent: list[dict], today: str = "") -> str:
             f"<p class='fine'>{COMMUNITY_NOTE}</p><div class='grid'>{cards}</div></section></div>")
 
 
+def build_ref(state: dict, store_hist: dict, community: list[dict], community_hist: dict, today: str) -> dict:
+    """實價登錄比價用：{編號: {"m": [會員護照過去最低價, 結束日], "u": [[價格, 到期日, 人數, 分店, 進行中]]}}。"""
+    ref: dict[str, dict] = {}
+    for code, rows in (store_hist or {}).items():
+        past = [h for h in rows if h["ch"] == "store" and h["ed"] < today]
+        if code in state and past:
+            low = min(past, key=lambda h: (h["p"], h["ed"]))
+            ref.setdefault(code, {})["m"] = [int(low["p"]), low["ed"]]
+    users: dict[str, dict] = defaultdict(dict)
+    for code, rows in (community_hist or {}).items():
+        for h in rows:
+            if plausible_report({"p": h["p"], "o": h.get("b")}, state.get(code)):
+                users[code][(int(h["p"]), h["ed"])] = [int(h["p"]), h["ed"], h.get("k") or 1, " ".join(h.get("st") or []), 0]
+    for rep_ in community or []:
+        if rep_.get("e", "") >= today and plausible_report(rep_, state.get(rep_["c"])):
+            users[rep_["c"]][(int(rep_["p"]), rep_["e"])] = [int(rep_["p"]), rep_["e"], int(rep_.get("k") or 1),
+                                                           " ".join(rep_.get("s") or []), 1]
+    for code, d in users.items():
+        ref.setdefault(code, {})["u"] = sorted(d.values(), key=lambda x: x[1], reverse=True)[:6]
+    return ref
+
+
 def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recent: list[dict] | None = None) -> None:
-    """deals 包含線上（ch=o）與賣場（ch=s）特價。"""
+    """deals 包含線上（ch=o）與賣場（ch=s）特價；recent（網友登錄、進行中）轉成 ch=u 一起放進清單。"""
+    users = []
+    for r in recent or []:
+        o, p = r.get("o"), r["p"]
+        a = o - p if o and o > p else None
+        users.append({"c": r["c"], "n": r["n"], "p": p, "b": o, "a": a, "ap": round(a / o * 100, 1) if a else None,
+                      "e": r["e"], "pp": None, "d": None, "low": False, "k": r.get("cat") or "other", "im": r.get("im") or "",
+                      "ch": "u", "pg": bool(r.get("in_list")), "cnt": int(r.get("k") or 1),
+                      "sto": "、".join(str(x) for x in (r.get("s") or [])[:2])})
+    deals = deals + users
     date_show = meta.get("date_tw", "").replace("-", "/")
     n_store = stats["store_now"] or stats["store_next"]
     store_note = "" if stats["store_now"] else (f"（{stats['store_next_start'][5:].replace('-', '/')} 起）"
@@ -1003,11 +1161,13 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <div class="seg" role="group" aria-label="通路">
     <button data-ch="s" aria-pressed="false">賣場特價<small>{n_store}</small></button>
     <button data-ch="o" aria-pressed="false">線上特價<small>{stats['promo']}</small></button>
+    <button data-ch="u" aria-pressed="false">網友登錄<small>{len(users)}</small></button>
   </div>
   <div class="head">
     <h2 id="title">賣場特價</h2>
     <div class="textlinks" id="scopes" role="group" aria-label="顯示範圍"></div>
   </div>
+  <p class="chnote" id="chnote" hidden>{COMMUNITY_NOTE} <a href="scan.html">在賣場看到特價？拍一張登錄 ›</a></p>
   <div class="row2">
     <label class="search">{SEARCH_ICON}<input id="q" type="search" placeholder="搜尋商品，例如：衛生紙、咖啡" aria-label="搜尋商品" autocomplete="off"></label>
     <select id="sort" class="sort" aria-label="排序方式">
@@ -1022,7 +1182,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
 <nav class="pager" id="pager" aria-label="分頁"></nav>
 </div>
 
-{community_section(recent or [], meta.get('date_tw', ''))}
+
 <section class="band" id="how"><div class="wrap">
   <h2>怎麼用</h2>
   <div class="three">
@@ -1043,7 +1203,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   <details><summary>沒收到確認信怎麼辦？</summary><p>先查「垃圾郵件」和「促銷內容」，找到後按「這不是垃圾郵件」。幾分鐘後還是沒有，請確認 email 有沒有打錯，再訂閱一次（10 分鐘內不會重寄）。</p></details>
   <details><summary>怎麼看我追蹤了哪些商品、怎麼取消？</summary><p>用確認信裡的「管理我的追蹤」，或通知信下方的連結。找不到信的話，到<a href="notify.html#manage">特價通知說明頁</a>輸入 email，我們會把管理連結寄給你。取消全部會刪除你的 email 和追蹤資料。</p></details>
   <details><summary>什麼是「實價登錄」？</summary><p>在賣場看到特價，用手機打開<a href="scan.html">實價登錄</a>拍下特價牌，系統會自動認出商品編號、原價、折扣和期限，確認後按「登錄這個價格」。你會馬上看到比線上便宜多少、會員護照有沒有更低價；登錄的價格會留在商品頁，之後大家要買之前都能拿來比價。照片只在你的手機上辨識，不會上傳，也不會公開你的任何資料。</p></details>
-  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的賣場特價紀錄，標示「網友登錄」，方便之後比價。各分店不一定都有，實際以賣場現場為準。</p></details>
+  <details><summary>網友登錄的價格準嗎？</summary><p>都是網友在賣場拍的特價牌，系統會自動檢查（商品編號、原價減折扣等於特價、特價期限還沒過、價格跟官網差不多），但沒有人工查證，所以標示「僅供參考」，並顯示幾個人登錄過。首頁到期自動下架（牌子沒寫期限的保留 7 天），之後會留在商品頁的「網友實價登錄」，和官方紀錄分開，方便之後比價。看到錯的，可以在商品頁按「回報錯誤」，累積 3 次以上會自動隱藏，管理者也會檢查。各分店不一定都有，實際以賣場現場為準。</p></details>
   <details><summary>價格紀錄為什麼很短？</summary><p>本站從 2026/11/26 開始記錄線上價格、2026/11/30 開始保存會員護照的賣場特價，之後持續累積。記錄越久，越能看出現在的價格是高還是低、多久特價一次。</p></details>
 </section>
 
@@ -1242,7 +1402,8 @@ def privacy_body() -> str:
 <li>對象：只有本站使用。不會出售、出租或提供給第三方；Google 僅提供存放與寄信服務。</li>
 <li>方式：每天比對特價資料，有新的特價或再降價時，用 Gmail 寄信給你。</li></ul>
 <h2>賣場實價登錄</h2>
-<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的賣場特價紀錄，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
+<p>照片只在你的手機（瀏覽器）裡辨識，不會上傳到本站或任何地方。選擇「登錄這個價格」時，只會送出商品編號、價格、原價、折扣、特價期限與分店（選填），不包含你的 email、帳號、位置或照片，也不會記錄是誰登錄。登錄的價格會公開顯示在網站上；到期後從後台刪除，但商品、價格、期限、分店與登錄人數會保留在商品頁的「網友實價登錄」，作為價格參考。辨識工具（tesseract.js）的程式與語言檔從 jsDelivr 下載。</p>
+<p>按「回報錯誤」時，只會送出商品編號、價格、到期日與你選的原因，不會記錄你是誰。你的瀏覽器會記住哪幾筆你回報過，避免重複回報。</p>
 <h2>五、你的權利與行使方式</h2>
 <p>依個人資料保護法第 3 條，你可以查詢或請求閱覽、請求製給複製本、請求補充或更正、請求停止蒐集處理或利用、請求刪除你的資料。</p>
 <ul><li>每封通知信都有「管理追蹤清單」「不再追蹤這件」「取消全部通知」連結，按下就生效；確認信裡有「管理我的追蹤」。</li>
@@ -1319,7 +1480,8 @@ def product_jsonld(code: str, r: dict, today: str, now: datetime, store_deal: di
 
 def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str, now: datetime,
                   out_dir: str, related: list[dict], store_deal: dict | None = None,
-                  store_hist: list[dict] | None = None, reports: list[dict] | None = None) -> None:
+                  store_hist: list[dict] | None = None, reports: list[dict] | None = None,
+                  past_reports: list[dict] | None = None) -> None:
     price, base = r.get("price"), r.get("base_price")
     end = parse_utc(r.get("promo_end"))
     promo_active = bool(r.get("promo_amount")) and (end is None or end > now)
@@ -1375,9 +1537,11 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 </div>
 <section class="verdict">
   <div><h2>現在買划算嗎？</h2><p class="say">{esc(say)}</p><ul>{pts}</ul></div>
-  <div class="hists">{community_box(reports or [])}{store_history_box(shist, today)}
-  <div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
-    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div></div>
+  {hist_tabs(store_history_box(shist, today),
+             f"""<div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
+    <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>""",
+             community_box(reports or [], past_reports, today, code),
+             store_live=bool(store_deal), n_comm=len(reports or []) + sum(1 for h in past_reports or [] if h["ed"] < today))}
 </section>
 {rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""
     desc = f"{r.get('name')} 目前 {money(price)}。{say}。附每日價格紀錄。"
@@ -1411,9 +1575,14 @@ def _static_card(d: dict, now: datetime) -> str:
 
 def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None = None,
           store_items: list[dict] | None = None, store_hist: dict | None = None,
-          community: list[dict] | None = None, community_hist: dict | None = None) -> dict:
+          community: list[dict] | None = None, community_hist: dict | None = None,
+          hidden: list[tuple] | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     today = meta["date_tw"]
+    if hidden:   # 管理者隱藏或錯誤回報累積的網友登錄，網站上一律不顯示（資料保留，可隨時恢復）
+        community = [x for x in community or [] if not is_hidden(x["c"], x["p"], x["e"], hidden)]
+        community_hist = {c: [h for h in rows if not is_hidden(c, h["p"], h["ed"], hidden)]
+                          for c, rows in (community_hist or {}).items()}
     if os.path.exists(out):
         shutil.rmtree(out)
     pdir = os.path.join(out, "p")
@@ -1442,7 +1611,7 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         if rep_["c"] in state:
             reports_by_code[rep_["c"]].append(rep_)
             recent.append(dict(rep_, n=state[rep_["c"]].get("name") or rep_["c"], in_list=True,
-                               im=img_key(state[rep_["c"]].get("image"))))
+                               im=img_key(state[rep_["c"]].get("image")), cat=category_key(state[rep_["c"]].get("url"))))
         elif rep_.get("n"):
             recent.append(dict(rep_, in_list=False))
     build_index(store + deals, meta, out, stats, recent)
@@ -1450,9 +1619,8 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         k = category_key(r.get("url"))
         related = [d for d in by_cat.get(k, []) if d["c"] != code][:4]
         build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code),
-                      (store_hist or {}).get(code, []) + [h for h in (community_hist or {}).get(code, [])
-                                                          if plausible_report({"p": h["p"]}, r)],
-                      reports_by_code.get(code, []))
+                      (store_hist or {}).get(code, []), reports_by_code.get(code, []),
+                      [h for h in (community_hist or {}).get(code, []) if plausible_report({"p": h["p"], "o": h.get("b")}, r)])
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today)] + [
@@ -1469,6 +1637,9 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
             f.write(host + "\n")
     with open(os.path.join(out, "lookup.json"), "w", encoding="utf-8") as f:
         json.dump(build_lookup(state, store + deals, today), f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "ref.json"), "w", encoding="utf-8") as f:
+        json.dump(build_ref(state, store_hist or {}, community or [], community_hist or {}, today), f,
+                  ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "deals.json"), "w", encoding="utf-8") as f:
         json.dump(deals_for_notify(store + deals), f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "status.json"), "w", encoding="utf-8") as f:
@@ -1500,7 +1671,8 @@ def main() -> int:
     stats = build(state, load_history("data/history.csv"), meta, "site", store_items=store_items,
                   store_hist=load_store_history("data/store_history.csv"),
                   community=load_reports(os.environ.get("REPORTS_URL") or SUBSCRIBE_URL),
-                  community_hist=load_community_history("data/community_history.csv"))
+                  community_hist=load_community_history("data/community_history.csv"),
+                  hidden=load_hidden(os.environ.get("REPORTS_URL") or SUBSCRIBE_URL))
     print(json.dumps(stats, ensure_ascii=False))
     return 0
 

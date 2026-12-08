@@ -45,6 +45,10 @@ SCAN_CSS = """
 .scan .perks{list-style:none;padding:0;margin:0 0 24px;display:grid;gap:12px}
 .scan .perks li{display:grid;gap:2px;padding-left:14px;border-left:3px solid #fff4d6}
 .scan .perks b{font-size:15px}.scan .perks span{font-size:14px;color:var(--muted)}
+.scan .cmp{background:#fff;border-radius:14px;padding:14px 16px;margin:12px 0}
+.scan .cmp h3{font-size:14px;font-weight:600;color:var(--muted);margin:0 0 6px}
+.scan .cmp p{margin:2px 0}.scan .cmp .verdict-line{font-size:17px;margin:2px 0 6px}.scan .verdict-line.bad{color:#9a6200}
+.scan .cmp-note{font-size:12px;color:var(--muted);margin-top:8px!important}
 .scan .privacy-line{font-size:13px;color:var(--muted);margin:8px 0 0}
 .scan .msg{margin-top:12px}.scan .msg.err{color:var(--sale)}
 @media (max-width:480px){.res .grid{grid-template-columns:1fr 1fr}}
@@ -56,7 +60,7 @@ SCAN_JS = r"""
   const URL_ = root.dataset.url;
   const $ = s => root.querySelector(s);
   const money = v => '$' + Math.round(v).toLocaleString('en-US');
-  let lookup = null, deals = {}, src = 'camera', stream = null, worker = null, photoTime = null;
+  let lookup = null, deals = {}, ref = {}, src = 'camera', stream = null, worker = null, photoTime = null;
 
   // 以手機為主：電腦上提示改用手機
   if (!window.matchMedia('(pointer: coarse)').matches) {
@@ -66,11 +70,13 @@ SCAN_JS = r"""
   const prog = t => { const p = $('#scan-prog'); p.hidden = !t; p.textContent = t || ''; };
 
   async function loadData() {
-    if (lookup) return;
-    const [l, d] = await Promise.all([fetch('lookup.json').then(r => r.json()), fetch('deals.json').then(r => r.json()).catch(() => ({}))]);
-    lookup = l; deals = d;
+    if (lookup) return lookup;
+    const [l, d, rf] = await Promise.all([fetch('lookup.json').then(r => r.json()), fetch('deals.json').then(r => r.json()).catch(() => ({})),
+      fetch('ref.json').then(r => r.json()).catch(() => ({}))]);
+    lookup = l; deals = d; ref = rf;
   }
 
+  loadData().catch(() => {});
   function stopCam() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('#cam').hidden = true; }
 
   $('#btn-cam').addEventListener('click', async () => {
@@ -185,20 +191,34 @@ SCAN_JS = r"""
     const orig = num(f.original.value), disc = num(f.discount.value);
     if (orig && price && !f.discount.value) f.discount.value = orig - price;
     const info = lookup && lookup[code];
-    const prod = $('#result .prod'), lines = [];
+    const prod = $('#result .prod'), off = [], usr = [];
+    const md = x => x.slice(5).replace('-', '/');
     if (info) {
       prod.innerHTML = (info[1] ? '<img alt="" src="' + root.dataset.img + info[1] + '">' : '') + '<div><b></b><br><a class="more-link" href="p/' + code + '.html">看價格紀錄、設定降價通知 ›</a></div>';
       prod.querySelector('b').textContent = info[0];
       f.pname.parentElement.hidden = true;
       if (price && info[2]) {
         const diff = info[2] - price;
-        lines.push([diff > 0 ? '比線上便宜 ' + money(diff) : diff < 0 ? '比線上貴 ' + money(-diff) : '跟線上一樣價', diff > 0]);
-        lines.push(['線上售價 ' + money(info[2]), false]);
-      } else if (!info[2]) lines.push(['線上目前沒有販售這件', false]);
-      (deals[code] || []).filter(x => x.ch === 's').forEach(x => lines.push(['會員護照特價 ' + money(x.p) + (x.end ? '，至 ' + x.end.slice(5).replace('-', '/') : ''), false]));
+        off.push([diff > 0 ? '比線上便宜 ' + money(diff) : diff < 0 ? '比線上貴 ' + money(-diff) : '跟線上一樣價', diff > 0 ? 'good' : diff < 0 ? 'bad' : '']);
+        off.push(['線上售價 ' + money(info[2])]);
+      } else if (!info[2]) off.push(['線上目前沒有販售這件']);
+      (deals[code] || []).filter(x => x.ch === 's').forEach(x => off.push(['會員護照特價 ' + money(x.p) + (x.end ? '，至 ' + md(x.end) : '') + (price && x.p < price ? '（比這張更便宜）' : '')]));
     } else {
       prod.innerHTML = code ? '<div><b>官網沒有這件商品</b><br><span class="fine">可能只在賣場販售。請確認下方的英文品名。</span></div>' : '';
       f.pname.parentElement.hidden = !code;
+      if (code) off.push(['官網沒有這件，無法跟官網比價']);
+    }
+    const rf = ref[code] || {};
+    if (rf.m) off.push(['會員護照以前最低 ' + money(rf.m[0]) + '（' + md(rf.m[1]) + ' 結束那期）' + (price && rf.m[0] < price ? '，這次沒有比較便宜' : price && rf.m[0] > price ? '，這次更便宜' : '')]);
+    const others = (rf.u || []).filter(u => !(price && u[0] === price && u[1] === f.end.value));
+    if (code && price) {
+      if (!others.length) usr.push(['還沒有網友登錄過這件的其他價格，你是第一個', '']);
+      else {
+        const low = others.reduce((a, b) => b[0] < a[0] ? b : a);
+        usr.push(low[0] < price ? ['網友登錄過更低價 ' + money(low[0]) + '，比這張便宜 ' + money(price - low[0]), 'bad']
+          : low[0] === price ? ['跟網友登錄過的最低價一樣', ''] : ['比網友登錄過的都便宜', 'good']);
+        others.slice(0, 4).forEach(u => usr.push([money(u[0]) + '・' + (u[4] ? '至 ' + md(u[1]) + '（進行中）' : md(u[1]) + ' 結束') + (u[3] ? '・' + u[3].split(' ').slice(0, 2).join('、') : '') + '・' + u[2] + ' 人登錄']));
+      }
     }
     const warn = [];
     if (orig && disc && price && orig - disc !== price) warn.push('原價 − 折扣 ≠ 特價，請再對一次數字。');
@@ -206,8 +226,17 @@ SCAN_JS = r"""
     if (f.end.value && f.end.value < today) warn.push('這張特價牌的特價已經結束，無法登錄。');
     const old = src === 'photo' && photoTime && Date.now() - photoTime > 3 * 86400e3;
     if (old) warn.push('這張照片超過 3 天，只能查看比價，不能登錄。');
-    $('#result .lines').innerHTML = '';
-    lines.forEach(([t, good], i) => { const p = document.createElement('p'); p.className = i === 0 ? 'verdict-line' + (good ? ' good' : '') : 'fine'; p.textContent = t; $('#result .lines').appendChild(p); });
+    const box = $('#result .lines'); box.innerHTML = '';
+    const block = (title, rows, note) => {
+      if (!rows.length) return;
+      const d = document.createElement('div'); d.className = 'cmp';
+      const h = document.createElement('h3'); h.textContent = title; d.appendChild(h);
+      rows.forEach(([t, tone], i) => { const p = document.createElement('p'); p.className = i === 0 && tone !== undefined ? 'verdict-line ' + tone : 'fine'; p.textContent = t; d.appendChild(p); });
+      if (note) { const n = document.createElement('p'); n.className = 'cmp-note'; n.textContent = note; d.appendChild(n); }
+      box.appendChild(d);
+    };
+    block('跟官網比', off, '資料來源：好市多官網與會員護照。');
+    block('跟網友登錄比', usr, '網友登錄沒有人工查證，可能有誤，僅供參考；各分店價格不一定相同，實際以賣場現場為準。');
     $('#result .warn').textContent = warn.join(' ');
     $('#btn-report').disabled = !URL_ || !/^\d{6,7}$/.test(code) || !price || warn.length > 0;
   }
@@ -220,7 +249,7 @@ SCAN_JS = r"""
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-      msg('已登錄，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的賣場特價紀錄。');
+      msg('已登錄，謝謝！明天清晨網站更新後會出現在首頁和商品頁；特價結束後會留在商品頁的網友實價登錄。');
     } catch (e) { msg('送出失敗，請稍後再試。', true); $('#btn-report').disabled = false; }
   });
 })();
@@ -232,8 +261,8 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
 <h1>好市多賣場實價登錄</h1>
 <p class="lead">看到特價拍一張，幫大家登錄；要買之前，先查別人登錄過的價格。系統自動認出商品和價格，不用打字。</p>
 <ul class="perks">
-<li><b>馬上比價</b><span>拍完就知道比線上便宜多少、會員護照有沒有更低價</span></li>
-<li><b>網站幫你記下來</b><span>特價結束後也會留在商品頁的賣場特價紀錄，下次再特價可以對照哪次比較便宜</span></li>
+<li><b>馬上比價</b><span>拍完分兩邊比：跟官網（線上價、會員護照）比，也跟網友登錄過的價格比</span></li>
+<li><b>網站幫你記下來</b><span>特價結束後也會留在商品頁的「網友實價登錄」，下次再特價可以對照哪次比較便宜</span></li>
 <li><b>其他會員也看得到</b><span>大家出門前就知道哪家分店有這個特價</span></li>
 </ul>
 <p class="desk-note" id="desk-note" hidden>這個功能請用<b>手機</b>開啟：在賣場打開 <span class="url"></span>，或從選單點「實價登錄」。</p>
@@ -241,7 +270,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
   <button type="button" class="primary" id="btn-cam">開相機拍特價牌</button>
 </div>
 <p class="alt"><label>或從相簿選剛拍的照片<input id="file" type="file" accept="image/*" hidden></label></p>
-<p class="privacy-line">照片只在你的手機上辨識，不會上傳；登錄時不會公開你的任何資料。</p>
+<p class="privacy-line">按下登錄，就是同意把這筆價格（商品、價格、期限、分店）保存在網站上，公開給大家比價。照片只在你的手機上辨識、不會上傳，也不會記錄你是誰。</p>
 <div class="cam" id="cam" hidden><video playsinline muted></video><div class="tip">把整張特價牌放進白框裡</div><div class="frame"></div>
   <button type="button" class="shot" aria-label="拍照"></button></div>
 <div class="crop" id="crop" hidden><p>用手指把特價牌框起來</p><canvas></canvas>
@@ -263,7 +292,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
     </div>
   </form>
   <p class="warn"></p>
-  <p class="consent">登錄後會公開顯示商品、價格、期限與分店，不會公開你的任何資料或照片。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
+  <p class="consent">按「登錄這個價格」，代表同意把這筆價格保存在網站上，公開給大家比價（含到期後的紀錄）。不會上傳照片，也不會記錄你是誰。系統會自動檢查，但沒有人工查證，網站上會標示「僅供參考」。</p>
   <p><button type="button" class="primary" id="btn-report">登錄這個價格</button></p>
 </div>
 </section></div>

@@ -131,3 +131,20 @@ test('網友回報：檢查規則', () => {
   assert.strictEqual(noEnd.store, 'b店');            // 去掉 HTML 字元
   assert.strictEqual(noEnd.src, 'photo');
 });
+
+test('validateFlag：只收編號、價格、日期、原因', () => {
+  assert.deepEqual(L.validateFlag({code: '143848', price: '6,699', end: '2026-12-20', reason: '價格不對'}),
+    {ok: true, rec: {code: '143848', price: 6699, end: '2026-12-20', reason: '價格不對'}});
+  assert.equal(L.validateFlag({code: '143848', price: 6699, end: '2026-12-20', reason: '<b>'}).rec.reason, '其他');
+  assert.equal(L.validateFlag({code: '5', price: 1, end: '2026-12-20'}).ok, false);
+  assert.equal(L.validateFlag({code: '143848', price: 0, end: '2026-12-20'}).ok, false);
+  assert.equal(L.validateFlag({code: '143848', price: 9, end: '12/20'}).ok, false);
+});
+
+test('shouldAutoHide：至少 3 次且多於登錄人數', () => {
+  assert.equal(L.shouldAutoHide(2, 1), false);
+  assert.equal(L.shouldAutoHide(3, 1), true);
+  assert.equal(L.shouldAutoHide(3, 3), false);
+  assert.equal(L.shouldAutoHide(4, 3), true);
+  assert.equal(L.shouldAutoHide(3, undefined), true);
+});

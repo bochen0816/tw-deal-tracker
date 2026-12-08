@@ -411,18 +411,22 @@ def test_community_reports(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    box = page.split("網友登錄的賣場實價（僅供參考）")[1].split("</div>")[0]
-    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人登錄" in box
+    box = page.split("網友實價登錄（僅供參考）")[1].split("</div>")[0]
+    assert build_site.money(p) in box and "至 12/06" in box and "內湖店" in box and "2 人" in box and "進行中" in box
     assert "<b>、" not in box and "&lt;b&gt;" in box and "$1<" not in box and "11/20" not in box
     assert "以賣場現場為準" in page
     idx = (out / "index.html").read_text(encoding="utf-8")
-    assert "網友登錄的賣場實價" in idx and "p/157668.html" in idx
-    assert idx.count("flag share") >= 2 and "class=\"card\"" in idx
-    assert "DYSON AIR PURIFIER" in idx and "官網沒有這件" in idx and "p/164647.html" not in idx
+    data = json.loads(idx.split('id="deal-data">')[1].split("</script>")[0])
+    users = [d for d in data if d["ch"] == "u"]
+    assert {d["c"] for d in users} == {"157668", "164647"}
+    assert next(d for d in users if d["c"] == "157668")["pg"] is True
+    assert next(d for d in users if d["c"] == "164647")["pg"] is False and "DYSON" in idx
+    assert 'data-ch="u"' in idx and "網友登錄<small>2</small>" in idx and "userCard" in idx
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
-    assert "網友登錄的賣場實價（僅供參考）" not in (out2 / "p" / "157668.html").read_text(encoding="utf-8")
-    assert "網友登錄的賣場實價" not in (out2 / "index.html").read_text(encoding="utf-8")
+    p2 = (out2 / "p" / "157668.html").read_text(encoding="utf-8")
+    assert "網友實價登錄（僅供參考）" in p2 and "還沒有人登錄這件" in p2   # 沒資料也顯示
+    assert "網友登錄<small>0</small>" in (out2 / "index.html").read_text(encoding="utf-8")
 
 
 def test_scan_page(tmp_path):
@@ -454,7 +458,42 @@ def test_community_history_merge_and_page(tmp_path):
     ch.save(str(path), rows)
     hist = build_site.load_community_history(str(path))
     assert hist["157668"][0]["a"] == 200
-    box = build_site.store_history_box(hist["157668"], "2026-11-26")
-    assert "網友登錄" in box and "$799" in box and "3 人" in box and "已經到期" in box
-    # 還沒到期的不列在紀錄（上方另有分享框）
-    assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-19")
+    box = build_site.community_box([], hist["157668"], "2026-11-26")
+    assert "$799" in box and "3 人" in box and "已結束" in box and "省 $200" in box
+    assert "$799" not in build_site.store_history_box(hist["157668"], "2026-11-26")   # 官方紀錄不混入
+
+
+def test_build_ref():
+    state = {"157668": {"price": 999, "base_price": 999}}
+    store_hist = {"157668": [{"ch": "store", "p": 749.0, "ed": "2026-11-20", "sd": "2026-11-01"},
+                             {"ch": "store", "p": 699.0, "ed": "2026-12-20", "sd": "2026-12-01"}]}
+    comm_hist = {"157668": [{"p": 799.0, "ed": "2026-11-10", "k": 2, "st": ["中和店"]},
+                            {"p": 9.0, "ed": "2026-11-11", "k": 1, "st": []}]}   # 不合理的價格略過
+    active = [{"c": "157668", "p": 779, "e": "2026-12-10", "k": 1, "s": ["內湖店"]}]
+    ref = build_site.build_ref(state, store_hist, active, comm_hist, "2026-12-01")
+    assert ref["157668"]["m"] == [749, "2026-11-20"]          # 只看已結束的會員護照期別
+    assert ref["157668"]["u"] == [[779, "2026-12-10", 1, "內湖店", 1], [799, "2026-11-10", 2, "中和店", 0]]
+
+
+def test_hidden_and_flag(tmp_path):
+    hidden = [("157668", 799, "2026-12-06"), ("164647", None, None)]
+    assert build_site.is_hidden("157668", 799, "2026-12-06", hidden)
+    assert not build_site.is_hidden("157668", 779, "2026-12-06", hidden)
+    assert build_site.is_hidden("164647", 1, "2030-01-01", hidden)          # 只填編號＝這件全部隱藏
+    # 自動過濾：原價比特價低、或原價跟官網差太多
+    r = {"base_price": 1000, "price": 1000}
+    assert not build_site.plausible_report({"p": 800, "o": 700}, r)
+    assert not build_site.plausible_report({"p": 800, "o": 3000}, r)
+    assert build_site.plausible_report({"p": 800, "o": 1000}, r)
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    base = state["157668"].get("base_price") or state["157668"]["price"]
+    p1, p2 = round(base * 0.8), round(base * 0.85)
+    reps = [{"c": "157668", "o": base, "p": p1, "e": "2026-12-06", "k": 1, "t": "2026-11-25"},
+            {"c": "157668", "o": base, "p": p2, "e": "2026-12-07", "k": 1, "t": "2026-11-25"}]
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, community=reps,
+                     hidden=[("157668", p1, "2026-12-06")])
+    page = (out / "p" / "157668.html").read_text(encoding="utf-8")
+    box = page.split("網友實價登錄（僅供參考）")[1].split("</table>")[0]
+    assert build_site.money(p2) in box and build_site.money(p1) not in box
+    assert f"data-k='{p2}|2026-12-07'" in page and "a: 'flag'" in page and "data-code='157668'" in page
