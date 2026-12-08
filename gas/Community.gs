@@ -95,7 +95,7 @@ function pruneReports_() {
   var sh = reportsSheet_(), rows = sh.getDataRange().getValues(), cut = addDays_(todayTw_(), -1), n = 0;
   for (var i = rows.length - 1; i >= 1; i--) {
     var end = rows[i][6] instanceof Date ? Utilities.formatDate(rows[i][6], 'Asia/Taipei', 'yyyy-MM-dd') : String(rows[i][6]);
-    if (end < cut) { sh.deleteRow(i + 1); n++; }
+    if (end < cut) { deleteRows_(sh, [i + 1]); n++; }
   }
   return n;
 }

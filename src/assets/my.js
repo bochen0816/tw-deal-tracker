@@ -3,10 +3,18 @@
 const box = document.getElementById('my'), API = box.dataset.url, q = new URLSearchParams(location.search);
 const t = q.get('t') || '', a = q.get('a') || 'manage', code = q.get('c') || '';
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const call = (act, c) => fetch(API + '?' + new URLSearchParams({a: act, t, fmt: 'json', ...(c ? {c} : {})}))
-  .then(r => r.json()).catch(() => ({ok: false, error: 'network'}));
+// 後台偶爾較慢：最多等 25 秒；回應不是 JSON（後台出錯的錯誤頁）也當作失敗，不讓畫面卡住
+const call = (act, c) => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
+  return fetch(API + '?' + new URLSearchParams({a: act, t, fmt: 'json', ...(c ? {c} : {})}), {signal: ctl.signal})
+    .then(r => r.text()).then(s => { try { return JSON.parse(s); } catch (e) { return {ok: false, error: 'server'}; } })
+    .catch(e => ({ok: false, error: e.name === 'AbortError' ? 'timeout' : 'network'}))
+    .finally(() => clearTimeout(timer));
+};
 const ERR = {no_token: '連結不完整，請從信件裡的連結開啟。', not_found: '找不到這個訂閱：連結可能已失效，或資料已經刪除。',
-             network: '連不上通知後台，請稍後重新整理。'};
+             network: '連不上通知後台，請檢查網路後再試一次。', timeout: '通知後台回應太慢，請再試一次。',
+             busy: '系統忙碌中，請稍後再試一次。', server: '通知後台發生錯誤，請稍後再試一次。'};
+const listUrl = () => 'my.html?' + new URLSearchParams({a: 'manage', t});
 function show(title, lines, items) {
   box.textContent = '';
   box.appendChild(el('h1', '', title));
@@ -20,9 +28,15 @@ function show(title, lines, items) {
     li.appendChild(link);
     if (it.pending) li.appendChild(el('span', 'fine', '（尚未確認）'));
     const b = el('button', 'linkbtn', '取消追蹤'); b.type = 'button';
-    b.onclick = async () => { b.disabled = true; const r = await call('unsub', it.code);
-      r.ok ? show('已取消追蹤', ['「' + it.name + '」不會再寄通知給你，相關資料已刪除。'], r.items) : fail(r); };
-    li.appendChild(b); ul.appendChild(li);
+    const msg = el('span', 'fine err');
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = '取消中…'; msg.textContent = '';
+      const r = await call('unsub', it.code);
+      if (r.ok) return show('已取消追蹤', ['「' + it.name + '」不會再寄通知給你，相關資料已刪除。'], r.items);
+      // 失敗時留在清單上，可以直接再按一次
+      b.disabled = false; b.textContent = '再試一次'; msg.textContent = '（' + (ERR[r.error] || '發生錯誤，請稍後再試。') + '）';
+    };
+    li.appendChild(b); li.appendChild(msg); ul.appendChild(li);
   });
   box.appendChild(ul);
   const all = el('button', 'linkbtn danger', '取消全部通知並刪除我的資料'); all.type = 'button';
@@ -30,7 +44,15 @@ function show(title, lines, items) {
   box.appendChild(el('p')).appendChild(all);
   box.appendChild(el('p', 'fine', '之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。'));
 }
-function fail(r) { show('沒辦法完成', [ERR[r.error] || '發生錯誤，請稍後再試。']); }
+function fail(r) {
+  show('沒辦法完成', [ERR[r.error] || '發生錯誤，請稍後再試。']);
+  if (r.error === 'no_token' || r.error === 'not_found') { box.appendChild(el('p')).appendChild(homeLink()); return; }
+  const again = el('button', 'primary', '重新整理再試一次'); again.type = 'button';
+  again.onclick = () => { location.href = listUrl(); };
+  box.appendChild(again);
+  box.appendChild(el('p')).appendChild(homeLink());
+}
+function homeLink() { const h = el('a', 'more-link', '回到先別買首頁 ›'); h.href = 'index.html'; return h; }
 function confirmAll() {
   box.textContent = '';
   box.appendChild(el('h1', '', '取消全部通知？'));
@@ -38,7 +60,7 @@ function confirmAll() {
   const b = el('button', 'primary', '確定取消全部'); b.type = 'button';
   b.onclick = async () => { b.disabled = true; const r = await call('unsuball');
     r.ok ? show('已取消全部通知', ['不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。']) : fail(r); };
-  const back = el('a', 'more-link', '不要取消，回到追蹤清單 ›'); back.href = 'my.html?' + new URLSearchParams({a: 'manage', t});
+  const back = el('a', 'more-link', '不要取消，回到追蹤清單 ›'); back.href = listUrl();
   box.appendChild(b); box.appendChild(el('p')).appendChild(back);
 }
 (async () => {
@@ -46,6 +68,8 @@ function confirmAll() {
   if (a === 'unsuball') return confirmAll();          // 取消全部要再按一次確認，避免誤點
   const r = await call(a === 'confirm' || a === 'unsub' ? a : 'manage', code);
   if (!r.ok) return fail(r);
+  // 網址換成「查看清單」：重新整理或按上一頁回來時，不會重複執行確認／取消
+  try { history.replaceState(null, '', listUrl()); } catch (e) { /* 舊瀏覽器略過 */ }
   if (r.done === 'confirm') show('訂閱完成 🎉', ['之後追蹤的商品有新特價或再降價時，會寄信到 ' + r.email + '。'], r.items);
   else if (r.done === 'unsub') show('已取消追蹤', ['這件商品不會再寄通知給你，相關資料已刪除。'], r.items);
   else show('你的追蹤清單', ['通知會寄到 ' + r.email + '。'], r.items);

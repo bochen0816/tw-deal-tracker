@@ -188,7 +188,7 @@ def find_photo(images: list, box: list):
     return u, hits
 
 
-PHOTO_VER = 2   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
+PHOTO_VER = 3   # 切圖方式改了就加 1：下次每日流程會重抓 PDF、重切照片
 
 
 def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_DIR) -> int:
@@ -207,7 +207,7 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
         return 0
     os.makedirs(outdir, exist_ok=True)
     pdf = pdfium.PdfDocument(pdf_bytes)
-    saved, scale, pad = 0, 4, 8
+    saved, scale, pad = 0, 4, 5
     for pno in sorted({it["page"] for it in todo}):
         page = pdf[pno - 1]
         h = page.get_height()
@@ -222,8 +222,9 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
                 continue
             (ux0, utop, ux1, ubot), _ = found
             bx0, btop, bx1, bbot = it["box"]
-            x0, x1 = max(ux0 - pad, bx0), min(ux1 + pad, bx1 - 2)
-            top, bot = max(utop - pad, btop + 10), min(ubot + pad, bbot)   # btop+10：不切到 ITEM 那行字
+            # 右邊停在價格欄左側 14pt（避開「$」「-」符號）；下緣不超過售價那行（box 下緣多留的 30pt 不用）
+            x0, x1 = max(ux0 - pad, bx0), min(ux1 + pad, bx1 - 14)
+            top, bot = utop - pad, min(ubot + pad, bbot - 30)
             if x1 - x0 < 30 or bot - top < 30:
                 continue
             try:

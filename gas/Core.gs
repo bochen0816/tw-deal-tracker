@@ -115,7 +115,10 @@ function fetchJson_(url) {
 
 /** 由下往上刪列，避免列號位移。 */
 function deleteRows_(sh, rowNumbers) {
-  rowNumbers.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+  // Google 試算表不能刪掉「所有未凍結的列」：刪到只剩標題列時改成清空內容
+  rowNumbers.sort(function (a, b) { return b - a; }).forEach(function (r) {
+    try { sh.deleteRow(r); } catch (err) { sh.getRange(r, 1, 1, Math.max(1, sh.getLastColumn())).clearContent(); }
+  });
 }
 
 /** 網站表單送出：{email, code, name}（Content-Type: text/plain，避免 CORS 預檢）。 */
@@ -181,8 +184,20 @@ function doGet(e) {
   var reply = function (title, html, data) { return asJson ? json_(data) : page_(title, html); };
   if (!token) return reply('連結不完整', '<p>請從通知信中的連結開啟。</p>', {ok: false, error: 'no_token'});
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  if (!lock.tryLock(20000)) return reply('系統忙碌中', '<p>請稍後再試一次。</p>', {ok: false, error: 'busy'});
   try {
+    return manageAction_(e, a, token, reply);
+  } catch (err) {
+    console.error('doGet ' + a + ' 失敗：' + (err && err.stack || err));
+    return reply('沒辦法完成', '<p>系統發生錯誤，請稍後再試。</p>', {ok: false, error: 'server', detail: String(err && err.message || err)});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 確認訂閱／查看清單／取消（doGet 已取得鎖）。 */
+function manageAction_(e, a, token, reply) {
+  {
     var es = emailsSheet_(), v = es.getDataRange().getValues(), rec = null;
     for (var i = 1; i < v.length; i++) if (v[i][1] === token) { rec = {row: i + 1, email: v[i][0]}; break; }
     if (!rec) return reply('找不到這個訂閱', '<p>這個連結可能已失效，或資料已經刪除。</p>', {ok: false, error: 'not_found'});
@@ -210,11 +225,9 @@ function doGet(e) {
     if (a === 'unsuball') {
       for (var m = 1; m < rows.length; m++) if (rows[m][0] === rec.email) del.push(m + 1);
       deleteRows_(ss, del);
-      es.deleteRow(rec.row);
+      deleteRows_(es, [rec.row]);
       return reply('已取消全部通知', '<p>不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。</p>', {ok: true, done: 'unsuball'});
     }
     return reply('你的追蹤清單', manageHtml_(rec, token, rows), {ok: true, done: 'manage', email: rec.email, items: list()});
-  } finally {
-    lock.releaseLock();
   }
 }

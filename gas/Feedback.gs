@@ -36,7 +36,7 @@ function addFeedback_(b) {
 function feedbackDigest_() {
   var sh = feedbackSheet_(), rows = sh.getDataRange().getValues(), p = PropertiesService.getScriptProperties();
   var last = p.getProperty('FEEDBACK_LAST') || '', cut = addDays_(todayTw_(), -FEEDBACK_KEEP_DAYS);
-  for (var i = rows.length - 1; i >= 1; i--) { if (String(rows[i][0]).slice(0, 10) < cut) sh.deleteRow(i + 1); }
+  for (var i = rows.length - 1; i >= 1; i--) { if (String(rows[i][0]).slice(0, 10) < cut) deleteRows_(sh, [i + 1]); }
   rows = sh.getDataRange().getValues();
   var fresh = rows.filter(function (r, i) { return i > 0 && String(r[0]) > last; });
   if (!fresh.length) return 0;

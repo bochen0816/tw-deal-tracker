@@ -272,3 +272,4 @@ table.changes td:last-child{text-align:right}
 .dmsrc{position:absolute;right:14px;bottom:14px;color:var(--muted);font-size:12px}
 @media (max-width:560px){.sotag{left:8px;bottom:8px;font-size:11px;padding:2px 8px}}
 @media (prefers-reduced-motion:reduce){.card:hover .ph img.dm{transform:rotate(-1.2deg)}}
+.mylist .err{color:var(--sale);margin-left:6px}

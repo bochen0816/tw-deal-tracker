@@ -28,9 +28,12 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
         setValue(v) { while (sh.rows.length < r) sh.rows.push([]); sh.rows[r - 1][c - 1] = v; },
         setValues(vals) { vals.forEach((row, i) => row.forEach((v, j) => { while (sh.rows.length < r + i) sh.rows.push([]); sh.rows[r - 1 + i][c - 1 + j] = v; })); },
         setFontWeight() {}, setWrap() {},
+        clearContent() { if (sh.rows[r - 1]) sh.rows[r - 1] = sh.rows[r - 1].map(() => ''); },
       };
     },
-    deleteRow(r) { this.rows.splice(r - 1, 1); },
+    // 跟真的 Google 試算表一樣：不能刪掉所有未凍結的列（只剩標題列＋最後一列時會出錯）
+    deleteRow(r) { if (this.rows.length <= 2) throw new Error('無法刪除所有未凍結的列'); this.rows.splice(r - 1, 1); },
+    getLastColumn() { return Math.max(1, ...this.rows.map(x => x.length)); },
     clear() { this.rows = []; },
     setColumnWidth() {},
     getProtections() { return (this.prot || []).map(p => ({remove: () => { this.prot = this.prot.filter(x => x !== p); }})); },
@@ -59,7 +62,7 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
     })},
     PropertiesService: {getScriptProperties: () => ({getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }})},
     CacheService: {getScriptCache: () => ({get: () => null, put: () => {}})},
-    LockService: {getScriptLock: () => ({waitLock() {}, releaseLock() {}})},
+    LockService: {getScriptLock: () => ({waitLock() {}, tryLock() { return true; }, releaseLock() {}})},
     Utilities: {getUuid: () => 'tok-' + Math.random().toString(36).slice(2, 8),
       formatDate: (d, tz, f) => new RealDate(d.getTime() + 8 * 3600e3).toISOString().slice(0, f.includes('HH') ? 16 : 10).replace('T', ' ')},
     Session: {getEffectiveUser: () => ({getEmail: () => 'admin@site.com'})},
@@ -136,8 +139,10 @@ test('未確認超過 7 天自動刪除；壞資料被拒絕', () => {
   env.tick(8 * 24 * 3600e3);
   env.setStatus({...OK_STATUS, date_tw: '2026-12-09'});
   env.ctx.daily();
-  assert.strictEqual(env.sheets.subs.rows.length, 1);   // 只剩標題列
-  assert.strictEqual(env.sheets.emails.rows.length, 1);
+  // 只剩標題列（最後一列刪不掉時改成清空，留下空白列）
+  const filled = sh => sh.rows.slice(1).filter(r => r.some(v => v !== '' && v != null)).length;
+  assert.strictEqual(filled(env.sheets.subs), 0);
+  assert.strictEqual(filled(env.sheets.emails), 0);
 });
 
 test('網站沒更新：寄警示信給管理者，同一天同樣問題只寄一次；狀態頁寫出問題', () => {
