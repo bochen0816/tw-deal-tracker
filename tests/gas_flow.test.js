@@ -1,10 +1,13 @@
-// 後台完整流程測試：用模擬的 Google 試算表／Gmail 執行 Code.gs + Logic.gs
+// 後台完整流程測試：用模擬的 Google 試算表／Gmail 執行全部 .gs 檔
+// 順序跟 Apps Script 編輯器裡一樣：Logic 最前面，其餘照功能分檔
 // 執行：node --test tests/gas_flow.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
+
+const GAS_FILES = ['Logic.gs', 'Core.gs', 'Subscribe.gs', 'Community.gs', 'Feedback.gs', 'Daily.gs'];
 
 function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
   const sheets = {};
@@ -67,7 +70,7 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
   };
   vm.createContext(ctx);
   const dir = path.join(__dirname, '..', 'gas');
-  vm.runInContext(fs.readFileSync(path.join(dir, 'Logic.gs'), 'utf8') + fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8'), ctx);
+  vm.runInContext(GAS_FILES.map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n'), ctx);
   return {ctx, sheets, mails, props, resetQuota: () => { quota = 100; }, tick: ms => { clock += ms; }, setDeals: d => { ctx._deals = d; }, setStatus: s => { ctx._status = s; }};
 }
 

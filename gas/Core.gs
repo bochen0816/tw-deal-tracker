@@ -1,0 +1,211 @@
+// Core.gs：後台共用：設定、試算表工具、日期、網頁入口（doPost／doGet 依動作分派）、建置與選單。
+// 所有 .gs 檔在 Apps Script 共用同一個全域範圍，檔案間可以直接互相呼叫。
+
+/**
+ * 特價 Email 通知＋管理後台（Apps Script，綁定在一份 Google 試算表上）。
+ *
+ * 部署方式見 gas/README.md。重點：
+ *   - 用網站專用 Gmail 建立試算表 → 擴充功能 → Apps Script，貼上本資料夾檔案
+ *   - 執行 setup()，帳號本人按「允許」
+ *   - 部署為網頁應用程式（執行身分：我；存取權：任何人），網址填進網站 config.json
+ *
+ * 試算表分頁：
+ *   subs   訂閱：email | code | name | status | created | lastKey
+ *   emails 信箱：email | token | confirmed | created | lastConfirmSent
+ *   狀態    後台總覽（每天自動更新）
+ * 試算表上方選單「通知後台」：寄測試信給我、立即檢查網站狀態。
+ */
+
+var SHEET_SUBS = 'subs';
+
+var SHEET_EMAILS = 'emails';
+
+var SHEET_STATUS = '狀態';
+
+var SHEET_REPORTS = 'reports';
+
+var SHEET_HIDE = '隱藏網友登錄';   // 管理者手動填：要從網站拿掉的網友登錄
+
+var SHEET_FLAGS = '錯誤回報';       // 網友按「回報錯誤」累積在這裡
+
+var SHEET_FEEDBACK = '意見回饋';    // 網站的意見回饋表單
+
+function cfg_() {
+  var p = PropertiesService.getScriptProperties();
+  var site = (p.getProperty('SITE_BASE') || 'https://bochen0816.github.io/tw-deal-tracker').replace(/\/$/, '');
+  return {
+    siteBase: site,
+    dealsUrl: p.getProperty('DEALS_URL') || site + '/deals.json',
+    statusUrl: p.getProperty('STATUS_URL') || site + '/status.json',
+    senderName: p.getProperty('SENDER_NAME') || '先別買',
+    adminEmail: p.getProperty('ADMIN_EMAIL') || Session.getEffectiveUser().getEmail(),
+    appUrl: ScriptApp.getService().getUrl() || '',
+  };
+}
+
+function book_() {
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('SHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  var ss = SpreadsheetApp.create('特價通知後台');
+  p.setProperty('SHEET_ID', ss.getId());
+  return ss;
+}
+
+function sheet_(name, header) {
+  var ss = book_(), sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    if (header) { sh.appendRow(header); sh.setFrozenRows(1); }
+  }
+  return sh;
+}
+
+function todayTw_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'); }
+
+function ymd_(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd') : String(v || '').trim(); }
+
+function today_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'); }
+
+/** 第一次部署時執行一次：建立分頁、每日排程。 */
+function setup() {
+  subsSheet_(); emailsSheet_(); sheet_(SHEET_STATUS);
+  var ss = book_();
+  ['工作表1', 'Sheet1'].forEach(function (n) { var s = ss.getSheetByName(n); if (s && ss.getSheets().length > 3) ss.deleteSheet(s); });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'daily') ScriptApp.deleteTrigger(t); });
+  // 網站每天台灣時間約 04:17 開始更新、05:00 前完成；06 點檢查並寄信
+  ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
+  protectSheets();
+  checkNow();
+}
+
+/**
+ * 三個分頁加上「修改前先警告」：手動修改時會先跳確認視窗，避免誤改。
+ * 只是警告，不影響程式寫入，也不影響篩選、排序與篩選器檢視畫面。重複執行不會疊加。
+ */
+function protectSheets() {
+  hideSheet_(); flagsSheet_(); feedbackSheet_();
+  [SHEET_SUBS, SHEET_EMAILS, SHEET_STATUS, SHEET_REPORTS, SHEET_FLAGS].forEach(function (name) {
+    var sh = book_().getSheetByName(name);
+    if (!sh) return;
+    sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
+    sh.protect().setDescription('通知後台資料：程式自動維護，請勿手動修改').setWarningOnly(true);
+  });
+}
+
+/** 試算表選單 */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('通知後台')
+    .addItem('寄測試信（可指定訂閱者或商品）', 'sendTestEmail')
+    .addItem('立即檢查網站狀態', 'checkNow')
+    .addToUi();
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function fetchJson_(url) {
+  var res = UrlFetchApp.fetch(url, {muteHttpExceptions: true});
+  if (res.getResponseCode() !== 200) throw new Error('讀不到 ' + url + '（HTTP ' + res.getResponseCode() + '）');
+  return JSON.parse(res.getContentText());
+}
+
+/** 由下往上刪列，避免列號位移。 */
+function deleteRows_(sh, rowNumbers) {
+  rowNumbers.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+}
+
+/** 網站表單送出：{email, code, name}（Content-Type: text/plain，避免 CORS 預檢）。 */
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var body = {};
+    try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ok: false, error: 'bad_request'}); }
+    if (body.a === 'report') return addReport_(body);
+    if (body.a === 'flag') return addFlag_(body);
+    if (body.a === 'feedback') return addFeedback_(body);
+    var email = normalizeEmail(body.email), code = String(body.code || '');
+    var name = String(body.name || '').slice(0, 120);
+    if (!email) return json_({ok: false, error: 'bad_email'});
+    if (body.a === 'manage') return requestManage_(email);
+    if (!validCode(code)) return json_({ok: false, error: 'bad_code'});
+
+    var es = emailsSheet_(), ss = subsSheet_(), now = new Date();
+    var rec = findEmail_(es, email);
+    if (!rec) {
+      es.appendRow([email, Utilities.getUuid(), false, now.toISOString(), '']);
+      rec = findEmail_(es, email);
+    }
+    var rows = ss.getDataRange().getValues(), mine = 0, found = 0;
+    for (var i = 1; i < rows.length; i++) {
+      if (rows[i][0] !== email) continue;
+      mine++;
+      if (String(rows[i][1]) === code) found = i + 1;
+    }
+    if (!found && mine >= MAX_SUBS_PER_EMAIL) return json_({ok: false, error: 'too_many'});
+    var status = rec.confirmed ? 'active' : 'pending';
+    if (!found) {
+      var key = currentKey(dealsCached_(), code);  // 現在的特價不寄，只通知之後的
+      ss.appendRow([email, code, name, status, now.toISOString(), key]);
+    }
+    if (!rec.confirmed && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime())) {
+      sendConfirm_(email, rec.token, name);
+      es.getRange(rec.row, 5).setValue(now.toISOString());
+    }
+    return json_({ok: true, status: status});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function page_(title, html) {
+  var c = cfg_();
+  return HtmlService.createHtmlOutput(
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,\'PingFang TC\',\'Noto Sans TC\',sans-serif;max-width:560px;margin:48px auto;padding:0 20px;color:#1d1d1f">' +
+    '<h1 style="font-size:28px;font-weight:600">' + escapeHtml(title) + '</h1>' + html +
+    '<p style="margin-top:32px"><a href="' + escapeHtml(c.siteBase) + '/" target="_top" style="color:#0066cc">回到' + escapeHtml(c.senderName) + ' ›</a></p></div>'
+  ).setTitle(title);
+}
+
+/** 信裡的連結：確認、取消單件、取消全部（刪除 email）、管理清單。 */
+function doGet(e) {
+  var a = (e.parameter.a || ''), token = (e.parameter.t || '');
+  if (a === 'reports') return json_({ok: true, items: reportsJson_()});
+  if (a === 'hidden') return json_({ok: true, items: hiddenJson_()});
+  if (!token) return page_('連結不完整', '<p>請從通知信中的連結開啟。</p>');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var es = emailsSheet_(), v = es.getDataRange().getValues(), rec = null;
+    for (var i = 1; i < v.length; i++) if (v[i][1] === token) { rec = {row: i + 1, email: v[i][0]}; break; }
+    if (!rec) return page_('找不到這個訂閱', '<p>這個連結可能已失效，或資料已經刪除。</p>');
+    var ss = subsSheet_(), rows = ss.getDataRange().getValues(), del = [];
+
+    if (a === 'confirm') {
+      es.getRange(rec.row, 3).setValue(true);
+      for (var j = 1; j < rows.length; j++) if (rows[j][0] === rec.email && rows[j][3] === 'pending') { ss.getRange(j + 1, 4).setValue('active'); rows[j][3] = 'active'; }
+      return page_('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。</p>' +
+        manageHtml_(rec, token, rows) +
+        '<p style="font-size:13px;color:#6e6e73">之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>');
+    }
+    if (a === 'unsub') {
+      var code = String(e.parameter.c || '');
+      for (var k = 1; k < rows.length; k++) if (rows[k][0] === rec.email && String(rows[k][1]) === code) del.push(k + 1);
+      deleteRows_(ss, del);
+      return page_('已取消追蹤', '<p>這件商品不會再寄通知給你，相關資料已刪除。</p>');
+    }
+    if (a === 'unsuball') {
+      for (var m = 1; m < rows.length; m++) if (rows[m][0] === rec.email) del.push(m + 1);
+      deleteRows_(ss, del);
+      es.deleteRow(rec.row);
+      return page_('已取消全部通知', '<p>不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。</p>');
+    }
+    return page_('你的追蹤清單', manageHtml_(rec, token, rows));
+  } finally {
+    lock.releaseLock();
+  }
+}

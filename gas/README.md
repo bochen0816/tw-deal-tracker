@@ -3,18 +3,23 @@
 不用會員系統、完全免費：Apps Script 收訂閱、Google 試算表存清單與狀態、Gmail 寄信。
 
 ## 檔案
-- `Logic.gs`：純邏輯（誰該收信、信的內容、同類特價、資料清理規則）
-- `Code.gs`：試算表、寄信、網頁回應、每日排程、後台選單
+- `Logic.gs`：純邏輯，可在本機測試（誰該收信、信的內容、網友登錄與意見回饋的檢查規則）
+- `Core.gs`：共用設定、試算表工具、網頁入口 doPost／doGet（依動作分派）、setup、選單
+- `Subscribe.gs`：特價通知訂閱（確認信、管理連結、清理未確認）
+- `Community.gs`：網友實價登錄、回報錯誤、隱藏清單
+- `Feedback.gs`：意見回饋與 reCAPTCHA
+- `Daily.gs`：每日排程、寄通知、檢查網站、狀態分頁、警示信、測試信
+- 12/08 起拆成上述檔案（原本是 Code.gs 一個檔）。Apps Script 所有 .gs 共用同一個全域範圍，編輯器裡要有同名的 6 個檔
 - `appsscript.json`：時區 Asia/Taipei、權限、網頁應用程式設定
 
 ## 測試（在專案根目錄）
-- `node --test tests/gas_logic.test.js tests/gas_flow.test.js`
+- `node --test tests/gas_logic.test.js tests/gas_flow.test.js`（gas_flow 依序載入全部 .gs）
 - `gas_flow` 用模擬的試算表／Gmail 跑完整流程：訂閱、確認、通知、不重複寄、取消、刪除、清理、警示、測試信
 
 ## 目前部署（2026-12-03 完成）
 - 帳號：waitbuy.tw@gmail.com
 - 試算表：「先別買 通知後台」（分頁 subs／emails／狀態），Apps Script 專案「先別買 通知後台」綁定在這份試算表
-- 程式：Logic.gs 與 Code.gs 合併貼在同一個檔案「程式碼.gs」（先 Logic 後 Code）；appsscript.json 已顯示並貼上
+- 程式：編輯器裡有 Logic、Core、Subscribe、Community、Feedback、Daily 六個檔，各貼對應內容；appsscript.json 已顯示並貼上
 - 網頁應用程式網址：已填入網站 config.json 的 subscribe_url
 - 指令碼屬性：未設定，全部用程式預設值（網站網址、寄件人「先別買」、警示信寄到 waitbuy.tw@gmail.com）
 - 每天 06:00 排程：已由 setup 建立
@@ -27,7 +32,7 @@
 1. 用網站專用 Gmail 建立一份 Google 試算表，命名「通知後台」
 2. 試算表 → 擴充功能 → Apps Script（這樣程式會綁定在這份試算表上，才有「通知後台」選單）
 3. 專案設定 → 勾選「在編輯器中顯示 appsscript.json」，貼上本資料夾的 appsscript.json
-4. 新增 Logic.gs、Code.gs，貼上內容
+4. 新增 Logic、Core、Subscribe、Community、Feedback、Daily 六個 .gs 檔，貼上對應內容
 5. 專案設定 → 指令碼屬性：
    - `SITE_BASE`：網站網址（例：https://bochen0816.github.io/tw-deal-tracker）
    - `SENDER_NAME`：寄件人名稱（= 網站名稱）
@@ -47,7 +52,7 @@
 
 ## 限制
 - 一般 Gmail 透過 Apps Script 每天約可寄 100 位收件人；額度不足時沒寄出的隔天補寄。
-- 修改 Code.gs／Logic.gs 後要「管理部署作業 → 編輯 → 新版本」才會生效。
+- 修改任何 .gs 後要「管理部署作業 → 編輯 → 新版本」才會生效。
 
 ## 隱私（對應網站隱私權頁）
 - 只存 email、商品編號與名稱、狀態、時間。
