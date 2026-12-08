@@ -242,3 +242,11 @@ table.changes td:last-child{text-align:right}
 .mail-notice b{display:block;font-size:15px;overflow-wrap:anywhere;margin:2px 0}.mail-notice .mn-sub{font-weight:600;margin-top:8px}
 .mail-notice ul{margin:0 0 6px;padding-left:1.3em}.mail-notice li{margin:2px 0}
 .mail-notice .mn-tail{font-size:13px;color:var(--muted);margin:8px 0 0}
+
+/* 我的追蹤（信件連結落地頁） */
+.mypage{max-width:640px;margin:48px auto}.mypage h1{font-size:30px;margin:0 0 8px}
+.mypage h2{font-size:18px;margin:28px 0 8px}.mypage .lead{color:var(--muted);margin:0 0 6px}
+.mylist{padding-left:1.2em}.mylist li{margin:10px 0}.mylist a{color:var(--ink)}
+.linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--link);cursor:pointer;margin-left:10px;padding:0;text-decoration:underline}
+.linkbtn.danger{color:#d70015;margin-left:0}.linkbtn:disabled{opacity:.5}
+.mypage .primary{font:600 17px var(--font);border:0;border-radius:980px;padding:13px 28px;cursor:pointer;background:#d70015;color:#fff;margin:16px 0 8px}

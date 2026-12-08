@@ -31,7 +31,7 @@ function sendNotifications_() {
     // 每天最多寄 NOTIFY_MAX 封通知，並保留 MAIL_RESERVE 封給當天的確認信與警示信；沒寄的明天補寄
     if (count >= NOTIFY_MAX || MailApp.getRemainingDailyQuota() <= MAIL_RESERVE) return;
     var items = picked.byEmail[email];
-    var mail = renderEmail(items, {siteBase: c.siteBase, token: tokens[email], appUrl: c.appUrl, senderName: c.senderName,
+    var mail = renderEmail(items, {siteBase: c.siteBase, token: tokens[email], appUrl: c.appUrl, myUrl: c.myUrl, senderName: c.senderName,
       related: pickRelated(dealsByCode, items, 3)});
     MailApp.sendEmail({to: email, name: c.senderName, subject: mail.subject, body: mail.text, htmlBody: mail.html});
     items.forEach(function (it) { sentRows[email + '|' + it.code] = true; });
@@ -128,7 +128,7 @@ function sendTestEmail(query) {
   for (var i = 1; i < rows.length; i++) subs.push({email: String(rows[i][0]), code: String(rows[i][1])});
   var pick = pickTestItems(query || '', subs, dealsByCode);
   if (pick.error) { if (ui) ui.alert(pick.error); return pick; }
-  var mail = renderEmail(pick.items, {siteBase: c.siteBase, token: 'TEST', appUrl: c.appUrl, senderName: c.senderName,
+  var mail = renderEmail(pick.items, {siteBase: c.siteBase, token: 'TEST', appUrl: c.appUrl, myUrl: c.myUrl, senderName: c.senderName,
     related: pickRelated(dealsByCode, pick.items, 3), test: true});
   MailApp.sendEmail({to: c.adminEmail, name: c.senderName, subject: mail.subject, body: mail.text, htmlBody: mail.html});
   if (ui) ui.alert('已寄出測試信到 ' + c.adminEmail + '\n\n' + pick.note);

@@ -241,3 +241,21 @@ test('網友回報：收件、合併、公開清單、上限、清理', () => {
   env.ctx.pruneReports_();
   assert.strictEqual(env.sheets.reports.rows.filter(r => r[1] === '143848').length, 0);   // 過期自動刪除
 });
+
+test('信件連結都指向網站 my.html（不放 script.google.com）；my.html 用 fmt=json 取得結果', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'c@x.com', '111', '咖啡機'); post(env, 'c@x.com', '222', '炒鍋');
+  const m = env.mails[0];
+  assert.ok(m.htmlBody.includes('/my.html?a=confirm&amp;t=') && m.body.includes('/my.html?a=confirm&t='));
+  assert.ok(!m.htmlBody.includes('https://app') && !m.body.includes('https://app'));
+  assert.ok(m.body.startsWith('你在「先別買」訂閱了'));
+  const token = env.sheets.emails.rows[1][1];
+  const json = (a, c) => env.ctx.doGet({parameter: {a, t: token, c, fmt: 'json'}});
+  const ok = json('confirm');
+  assert.deepStrictEqual([ok.ok, ok.done, ok.email, ok.items.map(i => i.code + ':' + i.pending)], [true, 'confirm', 'c@x.com', ['111:false', '222:false']]);
+  assert.deepStrictEqual(json('unsub', '111').items.map(i => i.name), ['炒鍋']);
+  assert.strictEqual(json('manage').items.length, 1);
+  assert.strictEqual(json('unsuball').done, 'unsuball');
+  assert.deepStrictEqual(json('manage'), {ok: false, error: 'not_found'});
+  assert.deepStrictEqual(env.ctx.doGet({parameter: {a: 'manage', fmt: 'json'}}), {ok: false, error: 'no_token'});
+});

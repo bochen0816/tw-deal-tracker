@@ -79,10 +79,17 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         build_product(code, r, history.get(code, []), today, now, pdir, related, store_by_code.get(code),
                       (store_hist or {}).get(code, []), reports_by_code.get(code, []),
                       [h for h in (community_hist or {}).get(code, []) if plausible_report({"p": h["p"], "o": h.get("b")}, r)])
+    # 只在賣場賣、官網沒有的會員護照特價：也產生本站商品頁（沒有線上價格，不連到官網）
+    store_only = [d for d in store if d["c"] not in state]
+    for d in store_only:
+        r = {"name": d["n"], "price": None, "base_price": None, "url": None, "image": None, "store_only": True}
+        build_product(d["c"], r, [], today, now, pdir, [], store_by_code.get(d["c"]),
+                      (store_hist or {}).get(d["c"], []), [], [])
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today), (SITE_BASE + "/feedback.html", today)] + [
-        (f"{SITE_BASE}/p/{c}.html", state[c].get("last_seen") or today) for c in sorted(state)]
+        (f"{SITE_BASE}/p/{c}.html", state[c].get("last_seen") or today) for c in sorted(state)] + [
+        (f"{SITE_BASE}/p/{d['c']}.html", today) for d in store_only]
     with open(os.path.join(out, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
         f.writelines(f"<url><loc>{esc(u)}</loc><lastmod>{esc(d)}</lastmod></url>\n" for u, d in urls)
@@ -105,6 +112,9 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
     with open(os.path.join(out, "privacy.html"), "w", encoding="utf-8") as f:
         f.write(page(f"隱私權與通知說明｜{SITE_NAME}", privacy_body(), "本站如何處理特價通知的 email。",
                      f"{SITE_BASE}/privacy.html", ""))
+    with open(os.path.join(out, "my.html"), "w", encoding="utf-8") as f:
+        f.write(page(f"我的特價追蹤｜{SITE_NAME}", my_body(), "確認訂閱、查看或取消特價通知。",
+                     f"{SITE_BASE}/my.html", "").replace("<head>", '<head><meta name="robots" content="noindex">', 1))
     with open(os.path.join(out, "feedback.html"), "w", encoding="utf-8") as f:
         f.write(page(f"意見回饋｜{SITE_NAME}", feedback_body(), "回報資料錯誤、辨識不準，或提供功能建議。",
                      f"{SITE_BASE}/feedback.html", ""))

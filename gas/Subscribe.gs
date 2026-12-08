@@ -43,7 +43,7 @@ function requestManage_(email) {
 
 function sendManage_(email, token, rows) {
   var c = cfg_();
-  var link = c.appUrl + '?a=manage&t=' + encodeURIComponent(token);
+  var link = c.myUrl + '?a=manage&t=' + encodeURIComponent(token);
   var names = rows.map(function (r) { return String(r[2] || r[1]); });
   var list = names.length ? names.map(function (n) { return '・' + n; }).join('\n') : '（目前沒有追蹤任何商品）';
   MailApp.sendEmail({
@@ -63,20 +63,21 @@ function sendManage_(email, token, rows) {
 
 function sendConfirm_(email, token, name) {
   var c = cfg_();
-  var link = c.appUrl + '?a=confirm&t=' + encodeURIComponent(token);
-  var manage = c.appUrl + '?a=manage&t=' + encodeURIComponent(token);
+  var link = c.myUrl + '?a=confirm&t=' + encodeURIComponent(token);
+  var manage = c.myUrl + '?a=manage&t=' + encodeURIComponent(token);
   MailApp.sendEmail({
     to: email, name: c.senderName,
     subject: '請確認特價通知（' + (name || '好市多商品') + '）',
-    body: '有人用這個信箱在「' + c.senderName + '」訂閱了好市多商品的特價通知：' + name +
-      '\n\n確認訂閱請開啟：' + link + '\n\n之後要查看或取消追蹤：' + manage +
-      '\n\n如果不是你本人，請忽略這封信；7 天內沒有確認，這筆資料會自動刪除。',
+    body: '你在「' + c.senderName + '」訂閱了這件商品的特價通知：' + name +
+      '\n\n請開啟下面的連結確認，之後有新特價或再降價就會寄信給你：\n' + link + '\n\n之後要查看或取消追蹤：' + manage +
+      '\n\n如果不是你訂閱的，忽略這封信就好；7 天內沒有確認，這筆資料會自動刪除。',
     htmlBody: '<div style="font-family:-apple-system,BlinkMacSystemFont,\'PingFang TC\',\'Noto Sans TC\',sans-serif;max-width:520px;color:#1d1d1f">' +
-      '<p>有人用這個信箱在「' + escapeHtml(c.senderName) + '」訂閱了好市多商品的特價通知：</p>' +
+      '<p>你在「' + escapeHtml(c.senderName) + '」訂閱了這件商品的特價通知：</p>' +
       '<p style="font-weight:600">' + escapeHtml(name) + '</p>' +
+      '<p>按下面的按鈕確認，之後有新特價或再降價就會寄信給你。</p>' +
       '<p><a href="' + escapeHtml(link) + '" style="display:inline-block;background:#0071e3;color:#fff;padding:10px 22px;border-radius:980px;text-decoration:none">確認訂閱</a></p>' +
       '<p style="font-size:14px">之後要查看或取消追蹤：<a href="' + escapeHtml(manage) + '" style="color:#0066cc">管理我的追蹤</a>（請保留這封信）</p>' +
-      '<p style="font-size:13px;color:#6e6e73">如果不是你本人，請忽略這封信；7 天內沒有確認，這筆資料會自動刪除。' +
+      '<p style="font-size:13px;color:#6e6e73">如果不是你訂閱的，忽略這封信就好；7 天內沒有確認，這筆資料會自動刪除。' +
       '<a href="' + escapeHtml(c.siteBase + '/privacy.html') + '" style="color:#0066cc">隱私權說明</a></p></div>',
   });
 }

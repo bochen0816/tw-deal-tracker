@@ -56,7 +56,7 @@ test('通知信：主旨寫價格、照片、比價、看價格紀錄按鈕、�
   assert.ok(m.html.includes('線上 $3,239，賣場便宜 $100'));
   assert.ok(m.html.includes('看價格紀錄和比價') && m.html.includes('https://site/p/162416.html?ref=mail'));
   assert.ok(m.html.includes('同類也在特價') && m.html.includes('BRITA 濾水壺') && m.html.includes('看今天全部特價'));
-  assert.ok(m.html.includes('https://app?a=unsub&amp;t=tok-1&amp;c=162416') && m.html.includes('a=unsuball'));
+  assert.ok(m.html.includes('https://site/my.html?a=unsub&amp;t=tok-1&amp;c=162416') && !m.html.includes('https://app') && m.html.includes('a=unsuball'));
   assert.ok(m.html.includes('非好市多官方') && m.html.includes('/privacy.html'));
   assert.ok(m.text.includes('看價格紀錄和比價：https://site/p/162416.html?ref=mail'));
   const multi = L.renderEmail([{code: '1', deals: [store]}, {code: '2', deals: [online]}], {siteBase: 's', token: 't', appUrl: 'a', senderName: 'x', test: true});

@@ -167,7 +167,8 @@ function pickTestItems(query, subs, dealsByCode) {
 }
 
 function renderEmail(items, opts) {
-  var site = opts.siteBase, token = encodeURIComponent(opts.token || ''), app = opts.appUrl;
+  var site = opts.siteBase, token = encodeURIComponent(opts.token || '');
+  var app = opts.myUrl || (site + '/my.html');   // 連結指向自己網站，不放 script.google.com
   var font = "font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif";
   var first = bestDeal(items[0].deals);
   var short = first.n.length > 22 ? first.n.slice(0, 22) + '…' : first.n;

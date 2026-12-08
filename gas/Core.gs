@@ -40,6 +40,7 @@ function cfg_() {
     senderName: p.getProperty('SENDER_NAME') || '先別買',
     adminEmail: p.getProperty('ADMIN_EMAIL') || Session.getEffectiveUser().getEmail(),
     appUrl: ScriptApp.getService().getUrl() || '',
+    myUrl: site + '/my.html',   // 信件裡的連結都指向自己網站，不放 script.google.com（較不會被當成垃圾信）
   };
 }
 
@@ -173,38 +174,46 @@ function page_(title, html) {
 
 /** 信裡的連結：確認、取消單件、取消全部（刪除 email）、管理清單。 */
 function doGet(e) {
-  var a = (e.parameter.a || ''), token = (e.parameter.t || '');
+  var a = (e.parameter.a || ''), token = (e.parameter.t || ''), asJson = e.parameter.fmt === 'json';
   if (a === 'reports') return json_({ok: true, items: reportsJson_()});
   if (a === 'hidden') return json_({ok: true, items: hiddenJson_()});
-  if (!token) return page_('連結不完整', '<p>請從通知信中的連結開啟。</p>');
+  // 網站的 my.html 用 fmt=json 呼叫；舊信件裡直接連到這裡的連結仍回傳網頁
+  var reply = function (title, html, data) { return asJson ? json_(data) : page_(title, html); };
+  if (!token) return reply('連結不完整', '<p>請從通知信中的連結開啟。</p>', {ok: false, error: 'no_token'});
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var es = emailsSheet_(), v = es.getDataRange().getValues(), rec = null;
     for (var i = 1; i < v.length; i++) if (v[i][1] === token) { rec = {row: i + 1, email: v[i][0]}; break; }
-    if (!rec) return page_('找不到這個訂閱', '<p>這個連結可能已失效，或資料已經刪除。</p>');
+    if (!rec) return reply('找不到這個訂閱', '<p>這個連結可能已失效，或資料已經刪除。</p>', {ok: false, error: 'not_found'});
     var ss = subsSheet_(), rows = ss.getDataRange().getValues(), del = [];
-
+    var list = function () {
+      return rows.filter(function (r, idx) { return idx > 0 && r[0] === rec.email; })
+        .map(function (r) { return {code: String(r[1]), name: String(r[2] || r[1]), pending: r[3] === 'pending'}; });
+    };
     if (a === 'confirm') {
       es.getRange(rec.row, 3).setValue(true);
       for (var j = 1; j < rows.length; j++) if (rows[j][0] === rec.email && rows[j][3] === 'pending') { ss.getRange(j + 1, 4).setValue('active'); rows[j][3] = 'active'; }
-      return page_('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。</p>' +
+      return reply('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。</p>' +
         manageHtml_(rec, token, rows) +
-        '<p style="font-size:13px;color:#6e6e73">之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>');
+        '<p style="font-size:13px;color:#6e6e73">之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>',
+        {ok: true, done: 'confirm', email: rec.email, items: list()});
     }
     if (a === 'unsub') {
       var code = String(e.parameter.c || '');
       for (var k = 1; k < rows.length; k++) if (rows[k][0] === rec.email && String(rows[k][1]) === code) del.push(k + 1);
       deleteRows_(ss, del);
-      return page_('已取消追蹤', '<p>這件商品不會再寄通知給你，相關資料已刪除。</p>');
+      rows = ss.getDataRange().getValues();
+      return reply('已取消追蹤', '<p>這件商品不會再寄通知給你，相關資料已刪除。</p>',
+        {ok: true, done: 'unsub', email: rec.email, items: list()});
     }
     if (a === 'unsuball') {
       for (var m = 1; m < rows.length; m++) if (rows[m][0] === rec.email) del.push(m + 1);
       deleteRows_(ss, del);
       es.deleteRow(rec.row);
-      return page_('已取消全部通知', '<p>不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。</p>');
+      return reply('已取消全部通知', '<p>不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。</p>', {ok: true, done: 'unsuball'});
     }
-    return page_('你的追蹤清單', manageHtml_(rec, token, rows));
+    return reply('你的追蹤清單', manageHtml_(rec, token, rows), {ok: true, done: 'manage', email: rec.email, items: list()});
   } finally {
     lock.releaseLock();
   }

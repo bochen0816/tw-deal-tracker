@@ -55,6 +55,14 @@ def notify_help_body() -> str:
 
 
 FEEDBACK_JS = asset("feedback.js")
+MY_JS = asset("my.js")
+
+
+def my_body() -> str:
+    """信件連結的落地頁：確認訂閱、查看與取消追蹤（在背景呼叫通知後台，信裡不放 script.google.com）。"""
+    return (f'<div class="wrap"><section class="mypage" id="my" data-url="{esc(SUBSCRIBE_URL)}" aria-live="polite">'
+            '<h1>處理中…</h1><p class="lead">正在連線到通知後台，請稍候。</p></section></div>'
+            '<noscript><div class="wrap"><p>這個頁面需要開啟 JavaScript。</p></div></noscript>' + MY_JS)
 
 
 def feedback_body() -> str:

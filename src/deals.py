@@ -67,7 +67,7 @@ def compute_store_deals(items: list[dict], state: dict, today: str) -> list[dict
             "ap": round(discount / original * 100, 1) if original else None,
             "e": f"{it['end']}T15:59:59Z",  # 台灣時間當天 23:59:59
             "sd": it["start"], "ed": it["end"], "st": status, "wk": bool(it.get("weekday_only")),
-            "oa": bool(it.get("online_also")), "k": category_key(r.get("url")), "pg": bool(r),
+            "oa": bool(it.get("online_also")), "k": category_key(r.get("url")), "pg": True,   # 官網沒賣的也有本站頁面
             "im": img_key(r.get("image")),
             "pp": None, "d": None, "dc": None, "low": False, "g": "",
         }

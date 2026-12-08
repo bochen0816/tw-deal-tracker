@@ -152,7 +152,9 @@ def summary_sentence(r: dict, today: str, now: datetime, store_deal: dict | None
         when = "" if store_deal["st"] == "now" else f"{_md(store_deal['sd'])} 起"
         parts.append(f"賣場售價 {money(store_deal['p'])}（會員護照特價，{when}至 {_md(store_deal['ed'])}）")
     price = r.get("price") if r.get("last_seen") == today else None
-    if price is not None:
+    if r.get("store_only"):
+        parts.append("官網沒有販售，只在賣場")
+    elif price is not None:
         end = parse_utc(r.get("promo_end"))
         promo = bool(r.get("promo_amount")) and (end is None or end > now)
         tail = f"（特價至 {end.astimezone(TW).strftime('%m/%d')}）" if promo and end else ""
@@ -232,6 +234,14 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
            else "<span class='none'>沒有照片</span>")
     price_html = (f"<div class='big{' sale' if was else ''}'>{money(price)}{was}</div>" if price is not None
                   else "<div class='big'>官網未公開</div>")
+    if r.get("store_only"):   # 官網沒有販售，只在賣場：不顯示線上價格與購買按鈕
+        online_html = (f"<p class='lbl'>線上購物</p><p class='fine'>這件商品好市多官網沒有販售，只在賣場。"
+                       f"商品編號 {esc(code)}，到賣場可以用編號找。</p>")
+    else:
+        online_html = f"""<p class="lbl">線上購物售價</p>
+    {price_html}{online_note}
+    <a class="buy" href="{esc(r.get('url'))}" rel="nofollow noopener" target="_blank">到好市多官網購買</a>
+    <p class="fine">會開啟好市多官網，價格與活動以官網為準。商品編號 {esc(code)}</p>"""
     body = f"""<div class="wrap"><a class="back" href="../index.html#deals">‹ 回到特價清單</a>
 <div class="prod">
   <div class="ph">{img}</div>
@@ -240,10 +250,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
     <h1>{esc(r.get('name'))}</h1>
     <p class="summary">{esc(summary_sentence(r, today, now, store_deal))}</p>
     {store_box(store_deal)}
-    <p class="lbl">線上購物售價</p>
-    {price_html}{online_note}
-    <a class="buy" href="{esc(r.get('url'))}" rel="nofollow noopener" target="_blank">到好市多官網購買</a>
-    <p class="fine">會開啟好市多官網，價格與活動以官網為準。商品編號 {esc(code)}</p>
+    {online_html}
     {notify_form(code, r.get('name') or '')}
   </div>
 </div>

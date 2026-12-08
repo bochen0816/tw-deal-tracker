@@ -203,7 +203,7 @@ def test_compute_store_deals_status_and_filters():
     assert a["st"] == "next" and a["n"] == RAW["name"] and a["pg"] is True and a["ap"] == 20.5
     assert a["e"] == "2026-12-20T15:59:59Z"  # 台灣時間 12/20 23:59:59
     b = out["888"]
-    assert b["st"] == "now" and b["wk"] is True and b["pg"] is False and b["n"] == "PDF 品名"
+    assert b["st"] == "now" and b["wk"] is True and b["pg"] is True and b["n"] == "PDF 品名"   # 官網沒賣的也有本站頁面
 
 
 def test_build_with_store_deals(tmp_path):
@@ -527,3 +527,15 @@ def test_feedback_page(tmp_path, monkeypatch):
     monkeypatch.setattr(page_info, "RECAPTCHA_SITE_KEY", "site-key-123")
     html_ = page_info.feedback_body()
     assert "recaptcha/api.js?render=site-key-123" in html_ and 'data-key="site-key-123"' in html_ and "policies.google.com" in html_
+
+
+def test_store_only_product_page(tmp_path):
+    state, _ = history.update({}, [scraper.normalize(RAW)], "2026-11-26")
+    items = [{"codes": ["160514"], "name": "EVODIA 艾弗迪 紅酒", "original": 569, "discount": 114, "price": 455,
+              "channel": "store", "online_also": False, "start": "2026-11-20", "end": "2026-12-18", "weekday_only": True}]
+    out = tmp_path / "site"
+    build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, store_items=items)
+    page = (out / "p" / "160514.html").read_text(encoding="utf-8")
+    assert "EVODIA 艾弗迪 紅酒" in page and "官網沒有販售，只在賣場" in page and "$455" in page
+    assert "到好市多官網購買" not in page and "notify-form" in page and "可能已下架" not in page
+    assert "p/160514.html" in (out / "sitemap.xml").read_text(encoding="utf-8")
