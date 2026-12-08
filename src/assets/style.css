@@ -273,3 +273,10 @@ table.changes td:last-child{text-align:right}
 @media (max-width:560px){.sotag{left:8px;bottom:8px;font-size:11px;padding:2px 8px}}
 @media (prefers-reduced-motion:reduce){.card:hover .ph img.dm{transform:rotate(-1.2deg)}}
 .mylist .err{color:var(--sale);margin-left:6px}
+/* 頁尾連結：單獨一行、每個連結不拆字換行 */
+footer .flinks a{color:var(--link);margin-right:16px;white-space:nowrap;display:inline-block}
+/* 追蹤清單：勾選批次取消 */
+.mybar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:4px 0 8px}
+.mybar label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.mylist .mycheck{margin-right:8px;transform:scale(1.15)}
+.mylist:has(.mycheck){list-style:none;padding-left:0}

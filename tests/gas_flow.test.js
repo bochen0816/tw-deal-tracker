@@ -80,7 +80,7 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
 const D = (o = {}) => ({c: '162416', n: '飛利浦 咖啡機', p: 3139, b: 3999, ch: 's', st: 'now', sd: '2026-11-30', end: '2026-12-20', wk: false, im: 'a.webp', k: 'X', ...o});
 const OK_STATUS = {date_tw: '2026-12-01', products_checked: 10000, online_deals: 600, store_now: 40, store_next: 0, store_items_parsed: 120, store_latest_end: '2026-12-20'};
 const post = (env, email, code, name = '商品') => env.ctx.doPost({postData: {contents: JSON.stringify({email, code, name})}});
-const get = (env, a, t, c) => env.ctx.doGet({parameter: {a, t, c}});
+const get = (env, a, t, code) => env.ctx.doGet({parameter: {a, t, code}});
 
 test('訂閱 → 確認信 → 確認 → 新特價寄一次 → 不重複寄 → 再降價再寄', () => {
   const env = makeEnv({deals: {'999': [D({c: '999'})]}, status: OK_STATUS});
@@ -263,7 +263,7 @@ test('信件連結都指向網站 my.html（不放 script.google.com）；my.htm
   assert.ok(!m.htmlBody.includes('https://app') && !m.body.includes('https://app'));
   assert.ok(m.body.startsWith('你在「先別買」訂閱了'));
   const token = env.sheets.emails.rows[1][1];
-  const json = (a, c) => env.ctx.doGet({parameter: {a, t: token, c, fmt: 'json'}});
+  const json = (a, code) => env.ctx.doGet({parameter: {a, t: token, code, fmt: 'json'}});
   const ok = json('confirm');
   assert.deepStrictEqual([ok.ok, ok.done, ok.email, ok.items.map(i => i.code + ':' + i.pending)], [true, 'confirm', 'c@x.com', ['111:false', '222:false']]);
   assert.deepStrictEqual(json('unsub', '111').items.map(i => i.name), ['炒鍋']);
@@ -271,4 +271,22 @@ test('信件連結都指向網站 my.html（不放 script.google.com）；my.htm
   assert.strictEqual(json('unsuball').done, 'unsuball');
   assert.deepStrictEqual(json('manage'), {ok: false, error: 'not_found'});
   assert.deepStrictEqual(env.ctx.doGet({parameter: {a: 'manage', fmt: 'json'}}), {ok: false, error: 'no_token'});
+});
+
+test('批次取消：code 用逗號分隔，只刪自己的、無效編號略過', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  ['111', '222', '333'].forEach(c => post(env, 'b@x.com', c));
+  post(env, 'other@x.com', '111');
+  const token = env.sheets.emails.rows.find(r => r[0] === 'b@x.com')[1];
+  const r = env.ctx.doGet({parameter: {a: 'unsubmany', t: token, fmt: 'json', code: '111,333,bad;x'}});
+  assert.deepStrictEqual([r.ok, r.removed, r.items.map(i => i.code)], [true, 2, ['222']]);
+  assert.ok(env.sheets.subs.rows.some(x => x[0] === 'other@x.com' && String(x[1]) === '111'));
+});
+
+test('網站與信件呼叫後台都不用名為 c 的參數（Apps Script 會直接拒絕）', () => {
+  const fs = require('fs');
+  const my = fs.readFileSync(__dirname + '/../src/assets/my.js', 'utf8');
+  assert.ok(my.includes('{code: c}') && !/\{c\}/.test(my));
+  const sub = fs.readFileSync(__dirname + '/../gas/Subscribe.gs', 'utf8');
+  assert.ok(!sub.includes("'&c='"));
 });

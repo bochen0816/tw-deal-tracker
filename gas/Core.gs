@@ -218,13 +218,14 @@ function manageAction_(e, a, token, reply) {
         '<p style="font-size:13px;color:#6e6e73">之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>',
         {ok: true, done: 'confirm', email: rec.email, items: list()});
     }
-    if (a === 'unsub') {
-      var code = String(e.parameter.c || '');
-      for (var k = 1; k < rows.length; k++) if (rows[k][0] === rec.email && String(rows[k][1]) === code) del.push(k + 1);
+    if (a === 'unsub' || a === 'unsubmany') {
+      // 注意：Apps Script 網頁應用程式不接受名為「c」的參數（請求會直接失敗、程式不會執行），商品編號一律用 code
+      var codes = String(e.parameter.code || e.parameter.c || '').split(',').filter(function (x) { return validCode(x); });
+      for (var k = 1; k < rows.length; k++) if (rows[k][0] === rec.email && codes.indexOf(String(rows[k][1])) >= 0) del.push(k + 1);
       deleteRows_(ss, del);
       rows = ss.getDataRange().getValues();
       return reply('已取消追蹤', '<p>這件商品不會再寄通知給你，相關資料已刪除。</p>',
-        {ok: true, done: 'unsub', email: rec.email, items: list()});
+        {ok: true, done: 'unsub', removed: del.length, email: rec.email, items: list()});
     }
     if (a === 'unsuball') {
       for (var m = 1; m < rows.length; m++) if (rows[m][0] === rec.email) del.push(m + 1);

@@ -60,7 +60,7 @@ function manageHtml_(rec, token, rows) {
     var items = list.map(function (r) {
       return '<li style="margin:10px 0"><a href="' + escapeHtml(c.siteBase + '/p/' + r[1] + '.html') + '" target="_top" style="color:#1d1d1f">' + escapeHtml(r[2] || r[1]) + '</a>' +
         (r[3] === 'pending' ? '（尚未確認）' : '') +
-        '　<a href="' + escapeHtml(c.appUrl + '?a=unsub&t=' + encodeURIComponent(token) + '&c=' + encodeURIComponent(r[1])) + '" target="_top" style="color:#0066cc">取消</a></li>';
+        '　<a href="' + escapeHtml(c.appUrl + '?a=unsub&t=' + encodeURIComponent(token) + '&code=' + encodeURIComponent(r[1])) + '" target="_top" style="color:#0066cc">取消</a></li>';
     }).join('');
     return '<h2 style="font-size:17px;margin:24px 0 4px">目前追蹤的商品</h2>' +
       (items ? '<ul style="padding-left:1.2em">' + items + '</ul>' : '<p>目前沒有追蹤任何商品。</p>') +

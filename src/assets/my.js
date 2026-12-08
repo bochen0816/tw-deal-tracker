@@ -6,7 +6,8 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 // 後台偶爾較慢：最多等 25 秒；回應不是 JSON（後台出錯的錯誤頁）也當作失敗，不讓畫面卡住
 const call = (act, c) => {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
-  return fetch(API + '?' + new URLSearchParams({a: act, t, fmt: 'json', ...(c ? {c} : {})}), {signal: ctl.signal})
+    // 商品編號用 code 傳給後台（Apps Script 不接受名為 c 的參數）；多件用逗號分隔
+  return fetch(API + '?' + new URLSearchParams({a: act, t, fmt: 'json', ...(c ? {code: c} : {})}), {signal: ctl.signal})
     .then(r => r.text()).then(s => { try { return JSON.parse(s); } catch (e) { return {ok: false, error: 'server'}; } })
     .catch(e => ({ok: false, error: e.name === 'AbortError' ? 'timeout' : 'network'}))
     .finally(() => clearTimeout(timer));
@@ -22,9 +23,35 @@ function show(title, lines, items) {
   if (!items) return;
   box.appendChild(el('h2', '', '目前追蹤的商品'));
   if (!items.length) box.appendChild(el('p', 'fine', '目前沒有追蹤任何商品。'));
-  const ul = el('ul', 'mylist');
+  // 勾選後一次取消；每件旁邊的「取消追蹤」可以單獨取消
+  const bar = el('div', 'mybar'), allBox = el('input'), allLbl = el('label', 'fine');
+  allBox.type = 'checkbox'; allLbl.appendChild(allBox); allLbl.append(' 全選');
+  const many = el('button', 'linkbtn', '取消勾選的商品'); many.type = 'button'; many.disabled = true;
+  const barMsg = el('span', 'fine err');
+  bar.append(allLbl, many, barMsg);
+  if (items.length > 1) box.appendChild(bar);
+  const ul = el('ul', 'mylist'), boxes = [];
+  const sync = () => {
+    const n = boxes.filter(x => x.checked).length;
+    many.disabled = !n; many.textContent = n ? `取消勾選的 ${n} 件` : '取消勾選的商品';
+    allBox.checked = n > 0 && n === boxes.length;
+  };
+  allBox.onchange = () => { boxes.forEach(x => { x.checked = allBox.checked; }); sync(); };
+  many.onclick = async () => {
+    const picked = items.filter((it, i) => boxes[i].checked);
+    if (!picked.length) return;
+    many.disabled = true; many.textContent = '取消中…'; barMsg.textContent = '';
+    const r = await call('unsubmany', picked.map(it => it.code).join(','));
+    if (r.ok) return show('已取消追蹤', ['已取消 ' + picked.length + ' 件商品，不會再寄這些商品的通知。'], r.items);
+    sync(); barMsg.textContent = '（' + (ERR[r.error] || '發生錯誤，請稍後再試。') + '）';
+  };
   items.forEach(it => {
-    const li = el('li'), link = el('a', '', it.name); link.href = 'p/' + encodeURIComponent(it.code) + '.html';
+    const li = el('li');
+    if (items.length > 1) {
+      const cb = el('input', 'mycheck'); cb.type = 'checkbox'; cb.setAttribute('aria-label', '勾選 ' + it.name);
+      cb.onchange = sync; boxes.push(cb); li.appendChild(cb);
+    }
+    const link = el('a', '', it.name); link.href = 'p/' + encodeURIComponent(it.code) + '.html';
     li.appendChild(link);
     if (it.pending) li.appendChild(el('span', 'fine', '（尚未確認）'));
     const b = el('button', 'linkbtn', '取消追蹤'); b.type = 'button';
