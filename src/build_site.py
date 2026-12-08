@@ -340,7 +340,8 @@ def _report_line(r: dict, name: str | None = None, root: str = "../", link: bool
     return f"<li>{item}<b>{money(r['p'])}</b><span class='fine'>{was} {meta}</span></li>"
 
 
-def community_box(reports: list[dict], past: list[dict] | None = None, today: str = "", code: str = "") -> str:
+def community_box(reports: list[dict], past: list[dict] | None = None, today: str = "", code: str = "",
+                  official: list[dict] | None = None) -> str:
     """商品頁「網友實價登錄」：進行中＋已到期的網友登錄，和官方紀錄分開。沒有資料也顯示，邀請登錄。"""
     rows = [dict(r, live=True) for r in reports]
     seen = {(int(r["p"]), r["e"]) for r in reports}
@@ -359,6 +360,10 @@ def community_box(reports: list[dict], past: list[dict] | None = None, today: st
             off = f"，省 {money(r['o'] - r['p'])}" if r.get("o") and r["o"] > r["p"] else ""
             where = "、".join(esc(x) for x in (r.get("s") or [])[:2])
             key = f"{int(r['p'])}|{r['e']}"
+            same = any(o["ch"] == "store" and int(o["p"]) == int(r["p"]) and (o["sd"] or "") <= r["e"] <= o["ed"]
+                       for o in official or [])
+            if same:
+                where = (where + "・" if where else "") + "<b class='same'>同會員護照</b>"
             trs += (f"<tr><td>{esc(when)}</td><td>{money(r['p'])}<span class='fine'>{off}"
                     f"{'・' + where if where else ''}・{int(r.get('k') or 1)} 人</span>"
                     f"<button type='button' class='flagbtn' data-k='{esc(key)}'>回報錯誤</button></td></tr>")
@@ -409,10 +414,17 @@ const go=i=>{b.forEach((x,j)=>{x.setAttribute('aria-selected',j===i);x.tabIndex=
 b.forEach((x,i)=>{x.onclick=()=>go(i);x.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){const k=(i+d+b.length)%b.length;go(k);b[k].focus()}}})})</script>"""
 
 
+TAB_INTRO = [
+    "<p class='tabintro'>好市多官方「會員護照」的賣場特價，全台賣場同價，一期一期公布。</p>",
+    "<p class='tabintro'>好市多官網「線上購物」的價格，本站每天記錄。</p>",
+    "<p class='tabintro'>網友在賣場拍特價牌登錄的價格。可能跟會員護照同一個特價，也可能是分店自己的降價或出清，不一定每家都有。</p>",
+]
+
+
 def hist_tabs(store_html: str, online_html: str, comm_html: str, store_live: bool, n_comm: int) -> str:
     """商品頁價格紀錄：賣場特價／線上價格／網友登錄 三個分頁，預設顯示正在特價的那邊。"""
-    tabs = [("賣場特價", store_html), ("線上價格", online_html),
-            ("網友登錄" + (f" <span class='cnt'>{n_comm}</span>" if n_comm else ""), comm_html)]
+    tabs = [("會員護照", TAB_INTRO[0] + store_html), ("線上價格", TAB_INTRO[1] + online_html),
+            ("網友登錄" + (f" <span class='cnt'>{n_comm}</span>" if n_comm else ""), TAB_INTRO[2] + comm_html)]
     sel = 0 if store_live else 1
     bar = "".join(f'<button type="button" role="tab" id="tab{i}" aria-controls="tp{i}" aria-selected="{str(i == sel).lower()}"'
                   f'{"" if i == sel else " tabindex=\"-1\""}>{t}</button>' for i, (t, _) in enumerate(tabs))
@@ -434,8 +446,8 @@ def store_history_box(rows: list[dict], today: str) -> str:
             off = f"，省 {money(r['a'])}" if r.get("a") else ""
             wk = "，平日限定" if r["wk"] else ""
             trs += f"<tr><td>{esc(when)}{tag}</td><td>{money(r['p'])}<span class='fine'>{off}{wk}</span></td></tr>"
-        body = f"<table class='changes'>{trs}</table>"
-    return (f"<div class='chartbox'><h3>賣場特價紀錄</h3>{body}"
+        body = svg_periods(rows, today) + f"<table class='changes'>{trs}</table>"
+    return (f"<div class='chartbox'><h3>會員護照特價紀錄</h3>{body}"
             "<p class='fine'>資料來源：好市多會員護照。只記錄有上會員護照的期間；平常的賣場價格官網沒有公開。"
             "本站從 2026/11/30 開始保存。</p></div>")
 
@@ -493,6 +505,43 @@ def svg_chart(points: list[tuple[str, float]], today: str, width: int = 640, hei
             f"<text x='{L + W}' y='{height - 8}' text-anchor='end' class='ax'>{esc(pts[-1][0])}</text>")
     return (f"<svg viewBox='0 0 {width} {height}' class='chart' role='img' aria-label='價格走勢圖'>"
             f"{ylab}{xlab}<path d='{''.join(path)}' class='line'/></svg>")
+
+
+def svg_periods(rows: list[dict], today: str, width: int = 640, height: int = 170) -> str:
+    """會員護照每一期畫成一段橫線（期間外沒有官方賣場價格，所以留白），虛線是原價，直線標出今天。"""
+    rows = [r for r in rows if r.get("sd") and r.get("ed")]
+    if not rows:
+        return ""
+    d = lambda s: datetime.strptime(s, "%Y-%m-%d")
+    d0 = min(d(r["sd"]) for r in rows)
+    d1 = max([d(r["ed"]) for r in rows] + [d(today)])
+    span = max((d1 - d0).days, 1)
+    bases = [r["b"] for r in rows if r.get("b")]
+    prices = [r["p"] for r in rows] + bases
+    lo, hi = min(prices), max(prices)
+    pad = (hi - lo) * 0.2 or max(hi * 0.05, 1)
+    lo, hi = lo - pad, hi + pad
+    L, R, T, B = 70, 16, 14, 30
+    W, H = width - L - R, height - T - B
+    x = lambda s: L + (d(s) - d0).days / span * W
+    y = lambda v: T + (hi - v) / (hi - lo) * H
+    out = []
+    if bases:
+        b = max(bases)
+        out.append(f"<line x1='{L}' x2='{L + W}' y1='{y(b):.1f}' y2='{y(b):.1f}' class='base'/>"
+                   f"<text x='{L - 8}' y='{y(b) + 4:.1f}' text-anchor='end' class='ax'>原價 {esc(money(b))}</text>")
+    for r in rows:
+        x0, x1 = x(r["sd"]), max(x(r["ed"]), x(r["sd"]) + 4)
+        out.append(f"<line x1='{x0:.1f}' x2='{x1:.1f}' y1='{y(r['p']):.1f}' y2='{y(r['p']):.1f}' class='seg'/>"
+                   f"<text x='{x0:.1f}' y='{y(r['p']) - 8:.1f}' class='ax'>{esc(money(r['p']))}</text>")
+    tx = x(today)
+    out.append(f"<line x1='{tx:.1f}' x2='{tx:.1f}' y1='{T}' y2='{T + H}' class='today'/>"
+               f"<text x='{tx:.1f}' y='{height - 8}' text-anchor='middle' class='ax'>今天</text>")
+    out.append(f"<text x='{L}' y='{height - 8}' class='ax'>{esc(d0.strftime('%Y-%m-%d'))}</text>")
+    if (d1 - d(today)).days > 3:
+        out.append(f"<text x='{L + W}' y='{height - 8}' text-anchor='end' class='ax'>{esc(d1.strftime('%Y-%m-%d'))}</text>")
+    return (f"<svg viewBox='0 0 {width} {height}' class='chart' role='img' aria-label='會員護照特價期間圖'>"
+            + "".join(out) + "</svg>")
 
 
 CAT_LABELS = {
@@ -677,6 +726,11 @@ footer p{margin:0 0 6px;max-width:60em}
 .tabbar .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:980px;background:#fff4d6;color:#7a5200;font-size:11px;font-weight:600;line-height:18px;text-align:center}
 .tabs .chartbox,.tabs .chartbox.community{background:none;padding:0;border-radius:0}
 .tabs .chartbox>h3{display:none}
+.tabintro{font-size:13px;color:var(--muted);margin:0 0 12px}
+.chart .seg{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.chart .base{stroke:var(--muted);stroke-dasharray:4 4;stroke-width:1}
+.chart .today{stroke:#c7c7cc;stroke-width:1}
+.same{font-weight:600;color:var(--ink)}
 .flagbtn{font:inherit;font-size:12px;color:var(--muted);background:none;border:0;padding:0 0 0 8px;cursor:pointer;text-decoration:underline}
 .flagbtn:disabled{text-decoration:none;cursor:default}
 .flagform{background:#fff;border-radius:12px;padding:12px 14px;margin:6px 0;text-align:left}
@@ -1497,9 +1551,9 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
     say, points = verdict(r, today, now)
     if store_deal:
         when = "進行中" if store_deal["st"] == "now" else f"{_md(store_deal['sd'])} 開始"
-        points.insert(0, f"賣場特價{when}：會員護照賣場售價 {money(store_deal['p'])}，省 {money(store_deal['a'])}，"
-                         f"到 {_md(store_deal['ed'])}。")
-        say = "賣場特價中" if store_deal["st"] == "now" else f"賣場 {_md(store_deal['sd'])} 起特價"
+        points.insert(0, f"會員護照特價{when}：賣場售價 {money(store_deal['p'])}，省 {money(store_deal['a'])}，"
+                         f"到 {_md(store_deal['ed'])}（官方公布，全台賣場適用）。")
+        say = "會員護照特價中" if store_deal["st"] == "now" else f"會員護照 {_md(store_deal['sd'])} 起特價"
     pts = "".join(f"<li>{esc(p)}</li>" for p in points)
     # 賣場特價紀錄：與上方同一期的，採用相同的校正後金額（PDF 與官網線上折扣不同時以官網為準）
     shist = [dict(h) for h in (store_hist or [])]
@@ -1540,7 +1594,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
   {hist_tabs(store_history_box(shist, today),
              f"""<div class="chartbox"><h3>線上價格紀錄</h3>{svg_chart(hist, today)}{table}
     <p class="fine">資料來源：好市多官網（線上購物）。價格只在變動時記錄，從本站開始追蹤那天算起。</p></div>""",
-             community_box(reports or [], past_reports, today, code),
+             community_box(reports or [], past_reports, today, code, shist),
              store_live=bool(store_deal), n_comm=len(reports or []) + sum(1 for h in past_reports or [] if h["ed"] < today))}
 </section>
 {rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""

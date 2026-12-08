@@ -215,7 +215,7 @@ def test_build_with_store_deals(tmp_path):
     index = (out / "index.html").read_text(encoding="utf-8")
     assert 'data-ch="s"' in index and "賣場特價（11/30 起）" in index
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    assert "storebox" in page and "賣場特價11/30 開始" in page and "$3,489" in page
+    assert "storebox" in page and "會員護照特價11/30 開始" in page and "$3,489" in page
 
 
 def test_store_discount_corrected_by_online_same_period():
@@ -359,7 +359,7 @@ def test_store_history_box(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, store_hist=h)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    assert "賣場特價紀錄" in page and "2026/11/30–12/20（即將開始）" in page and "2026/10/26–11/20" in page
+    assert "會員護照特價紀錄" in page and "class='seg'" in page and "2026/11/30–12/20（即將開始）" in page and "2026/10/26–11/20" in page
     assert "平日限定" in page and "資料來源：好市多會員護照" in page and "資料來源：好市多官網（線上購物）" in page
     out2 = tmp_path / "s2"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out2), now=NOW)
@@ -376,7 +376,7 @@ def test_store_history_uses_corrected_amount(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW, store_items=[item], store_hist=hist)
     page = (out / "p" / "157668.html").read_text(encoding="utf-8")
-    box = page.split("賣場特價紀錄")[1]
+    box = page.split("會員護照特價紀錄")[1]
     assert build_site.money(deal["p"]) in box and build_site.money(deal["p"] + 10) not in box
 
 
