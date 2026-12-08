@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -q requests pdfplumber
+      - run: pip install -q requests pdfplumber pillow
       - run: python tools/probe_mvm_img.py
       - run: |
           git config user.name probe; git config user.email probe@users.noreply.github.com

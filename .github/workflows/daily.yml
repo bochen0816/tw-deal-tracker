@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests pytest pdfplumber
+      - run: pip install requests pytest pdfplumber pillow
       - name: 自動測試
         run: python -m pytest -q tests
       - name: 自動測試（通知後台）
@@ -46,7 +46,7 @@ jobs:
         run: |
           git config user.name "tw-deal-tracker-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/products.json data/history.csv data/last_run.json data/store_deals.json data/store_history.csv data/community_history.csv
+          git add data/store_img data/products.json data/history.csv data/last_run.json data/store_deals.json data/store_history.csv data/community_history.csv
           git diff --cached --quiet || git commit -m "資料更新 $(TZ=Asia/Taipei date +%F)"
           git push
       - uses: actions/upload-pages-artifact@v3

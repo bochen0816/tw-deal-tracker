@@ -3,6 +3,7 @@
 const DEALS = JSON.parse(document.getElementById('deal-data').textContent);
 const CATS = JSON.parse(document.getElementById('cat-data').textContent);
 const IMG = 'https://www.costco.com.tw/medias/sys_master/images/';
+const imgSrc = im => im.startsWith('so/') ? 'img/' + im : IMG + im;   // so/：本站從會員護照切的照片
 // 只在賣場賣、官網沒有照片的商品：用文字圖說明
 const STORE_PH = '<span class="none storeonly"><span class="so-icon">🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>';
 const NOW = Date.now(), DAY = 864e5, PER = 48;
@@ -68,7 +69,7 @@ function card(d) {
   const ext = href.startsWith('http') ? ' target="_blank" rel="nofollow noopener"' : '';
   const pct = d.ap || d.d;
   const was = d.a ? d.b : d.pp;
-  const img = d.im ? `<img src="${IMG}${esc(d.im)}" alt="" loading="lazy" decoding="async">` : (d.so ? STORE_PH : '<span class="none">沒有照片</span>');
+  const img = d.im ? `<img src="${esc(imgSrc(d.im))}" alt="" loading="lazy" decoding="async">` : (d.so ? STORE_PH : '<span class="none">沒有照片</span>');
   let meta = '', urgent = false;
   const l = left(d);
   if (d.ch === 's' && d.st === 'next') meta = `${md(d.sd)} 開始`;
@@ -82,7 +83,7 @@ function card(d) {
 ${meta ? `<div class="meta${urgent ? ' urgent' : ''}">${meta}</div>` : ''}</a>`;
 }
 function userCard(d) {
-  const img = d.im ? `<img src="${IMG}${esc(d.im)}" alt="" loading="lazy" decoding="async">` : '<span class="none">沒有照片</span>';
+  const img = d.im ? `<img src="${esc(imgSrc(d.im))}" alt="" loading="lazy" decoding="async">` : '<span class="none">沒有照片</span>';
   const l = left(d), meta = l === null ? '' : l < 1 ? '今天結束' : `剩 ${Math.ceil(l)} 天`;
   const inner = `<div class="ph">${img}${d.ap ? `<span class="badge">-${Math.round(d.ap)}%</span>` : ''}<span class="flag share">網友登錄</span></div>
 <div class="name">${esc(d.n)}</div>

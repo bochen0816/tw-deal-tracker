@@ -82,9 +82,16 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
     # 只在賣場賣、官網沒有的會員護照特價：也產生本站商品頁（沒有線上價格，不連到官網）
     store_only = [d for d in store if d["c"] not in state]
     for d in store_only:
-        r = {"name": d["n"], "price": None, "base_price": None, "url": None, "image": None, "store_only": True}
+        r = {"name": d["n"], "price": None, "base_price": None, "url": None, "image": None, "store_only": True,
+             "photo": d.get("im") or ""}
         build_product(d["c"], r, [], today, now, pdir, [], store_by_code.get(d["c"]),
                       (store_hist or {}).get(d["c"], []), [], [])
+    # 從會員護照切下的賣場限定商品照片
+    if os.path.isdir("data/store_img"):
+        os.makedirs(os.path.join(out, "img", "so"), exist_ok=True)
+        for fn in os.listdir("data/store_img"):
+            if fn.endswith(".webp"):
+                shutil.copyfile(os.path.join("data/store_img", fn), os.path.join(out, "img", "so", fn))
     with open(os.path.join(out, "all.json"), "w", encoding="utf-8") as f:
         json.dump(listed, f, ensure_ascii=False, separators=(",", ":"))
     urls = [(SITE_BASE + "/", today), (SITE_BASE + "/privacy.html", today), (SITE_BASE + "/notify.html", today), (SITE_BASE + "/scan.html", today), (SITE_BASE + "/feedback.html", today)] + [

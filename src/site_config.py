@@ -141,6 +141,17 @@ CAT_LABELS_ALL = {**CAT_LABELS, "other": "其他"}
 IMG_BASE = "https://www.costco.com.tw/medias/sys_master/images/"
 
 
+def img_src(im: str, root: str = "") -> str:
+    """商品圖：官網圖接回 IMG_BASE；「so/」開頭是本站從會員護照切的賣場限定商品照片。"""
+    return f"{root}img/{im}" if im.startswith("so/") else IMG_BASE + im
+
+
+def store_photo(code: str) -> str:
+    """官網沒有照片的賣場限定商品，若有從會員護照切下的照片，回傳 im 用的路徑。"""
+    import os
+    return f"so/{code}.webp" if os.path.exists(os.path.join("data", "store_img", f"{code}.webp")) else ""
+
+
 def img_key(url: str | None) -> str:
     """商品圖網址縮短成路徑（減少資料量），前端再接回 IMG_BASE。"""
     if url and url.startswith(IMG_BASE):

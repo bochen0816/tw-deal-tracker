@@ -171,6 +171,69 @@ def extract_words(pdf_bytes: bytes) -> list[dict]:
     return pages
 
 
+PHOTO_DIR = "data/store_img"
+
+
+def find_photo(images: list, box: list):
+    """中心點落在商品照片區域（ITEM 行以下、價格欄左邊）的嵌入圖片。images 為 [(x0, top, x1, bottom, obj)]。"""
+    x0, top, x1, bot = box
+    hits = [im for im in images
+            if 15 <= im[2] - im[0] and 15 <= im[3] - im[1] and im[2] - im[0] <= 400
+            and x0 <= (im[0] + im[2]) / 2 <= x1 and top <= (im[1] + im[3]) / 2 <= bot]
+    if not hits:
+        return None
+    u = (min(h[0] for h in hits), min(h[1] for h in hits), max(h[2] for h in hits), max(h[3] for h in hits))
+    if u[2] - u[0] < 30 or u[3] - u[1] < 30:
+        return None
+    return u, hits
+
+
+def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_DIR) -> int:
+    """把指定商品（官網沒有照片的賣場限定品）在會員護照上的照片存成 webp。
+
+    只取 PDF 內嵌的圖片、貼在白底上（不含頁面上的文字與標籤）；找不到就不存，網站會改用「賣場限定」文字圖。
+    """
+    import os
+
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
+    from PIL import Image
+
+    todo = [it for it in items if it.get("box") and set(it["codes"]) & codes]
+    if not todo:
+        return 0
+    os.makedirs(outdir, exist_ok=True)
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    saved = 0
+    for pno in sorted({it["page"] for it in todo}):
+        page = pdf[pno - 1]
+        h = page.get_height()
+        images = []
+        for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=4):
+            left, bottom, right, top = obj.get_pos()
+            images.append((left, h - top, right, h - bottom, obj))
+        for it in (t for t in todo if t["page"] == pno):
+            found = find_photo(images, it["box"])
+            if not found:
+                continue
+            (ux0, utop, ux1, ubot), hits = found
+            scale = 3
+            canvas = Image.new("RGB", (round((ux1 - ux0) * scale), round((ubot - utop) * scale)), "white")
+            try:
+                for x0, top, x1, bot, obj in hits:
+                    pil = obj.get_bitmap(render=True).to_pil().convert("RGBA")
+                    pil = pil.resize((max(1, round((x1 - x0) * scale)), max(1, round((bot - top) * scale))))
+                    canvas.paste(pil, (round((x0 - ux0) * scale), round((top - utop) * scale)), pil)
+            except Exception as e:  # noqa: BLE001  單張圖失敗就跳過，不影響其他商品
+                print("切圖失敗", it["codes"], e, file=sys.stderr)
+                continue
+            canvas.thumbnail((360, 360))
+            for code in set(it["codes"]) & codes:
+                canvas.save(os.path.join(outdir, f"{code}.webp"), "WEBP", quality=80)
+                saved += 1
+    return saved
+
+
 def main() -> int:
     """下載官網目前的會員護照 PDF → data/store_deals.json。
 
@@ -195,6 +258,14 @@ def main() -> int:
         old_by_src.setdefault(it.get("source"), []).append(it)
     old_len = old.get("lengths", {})
 
+    try:
+        with open("data/products.json", encoding="utf-8") as f:
+            online = set(json.load(f))
+    except (OSError, ValueError):
+        online = set()
+    has_photo = lambda c: os.path.exists(os.path.join(PHOTO_DIR, f"{c}.webp"))  # noqa: E731
+    store_only = lambda its: {c for it in its for c in it["codes"] if c not in online}  # noqa: E731
+
     html = s.get(site + "/savings", timeout=60).text
     pdfs = sorted(set(re.findall(r"/mediapermalink/fy\d+p\d+-[\w-]*pdf", html)))
     if not pdfs:
@@ -205,7 +276,10 @@ def main() -> int:
         url = site + path
         size = s.head(url, timeout=60, allow_redirects=True).headers.get("content-length")
         lengths[url] = size
-        if size and old_len.get(url) == size and old_by_src.get(url):
+        missing = {c for c in store_only(old_by_src.get(url, [])) if not has_photo(c)}
+        # 舊資料沒有位置資訊（還沒試過切圖）又缺照片時，重新下載一次；試過了就不再重抓
+        retry_photo = missing and not all(it.get("box") for it in old_by_src.get(url, []))
+        if size and old_len.get(url) == size and old_by_src.get(url) and not retry_photo:
             print(path, "檔案沒變，沿用上次結果", len(old_by_src[url]), "件")
             all_items.extend(old_by_src[url])
             continue
@@ -215,6 +289,11 @@ def main() -> int:
         for it in its:
             it["source"] = url
         print(path, "解析到", len(its), "件")
+        try:
+            need = {c for c in store_only(its) if not has_photo(c)}
+            print(path, "賣場限定商品照片", save_photos(r.content, its, need), "/", len(need), "張")
+        except Exception as e:  # noqa: BLE001  切圖失敗不影響價格資料
+            print("切圖失敗：", e, file=sys.stderr)
         all_items.extend(its)
     if not all_items:
         print("PDF 解析結果為 0 件，保留舊資料。", file=sys.stderr)

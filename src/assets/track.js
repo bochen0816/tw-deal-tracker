@@ -2,6 +2,7 @@
 {
 const $ = s => document.querySelector(s);
 const IMG = 'https://www.costco.com.tw/medias/sys_master/images/';
+const imgSrc = im => im.startsWith('so/') ? 'img/' + im : IMG + im;
 const fmt = v => '$' + Math.round(v).toLocaleString('en-US');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let LOOKUP = null;
@@ -29,7 +30,7 @@ $('#track-find').addEventListener('submit', async e => {
   msg.textContent = '';
   if (hit) {
     const [name, img, price, deal] = hit;
-    box.innerHTML = `<div class="trackcard"><div class="ph">${img ? `<img src="${IMG}${esc(img)}" alt="">` : '<span class="none">沒有照片</span>'}</div>
+    box.innerHTML = `<div class="trackcard"><div class="ph">${img ? `<img src="${esc(imgSrc(img))}" alt="">` : '<span class="none">沒有照片</span>'}</div>
 <div><p class="lbl">是這件嗎？商品編號 ${esc(code)}</p><a class="tname" href="p/${encodeURIComponent(code)}.html">${esc(name)}</a>
 <div class="tprice">${price != null ? '線上 ' + fmt(price) : '線上未公開價格'}</div>
 ${deal ? `<p class="fine">${esc(deal)}。現在的特價不會再寄，下次特價或再降價才通知。</p>` : '<p class="fine">目前沒有特價，有特價時會通知你。</p>'}

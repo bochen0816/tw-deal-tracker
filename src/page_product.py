@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from charts import svg_chart, svg_periods
 from community import FLAG_JS, community_box
 from layout import page
-from site_config import CAT_LABELS_ALL, IMG_BASE, SITE_BASE, SITE_NAME, SUBSCRIBE_URL, TW, _md, category_key, esc, fmt_end, money, parse_utc, safe_json
+from site_config import CAT_LABELS_ALL, IMG_BASE, img_src, SITE_BASE, SITE_NAME, SUBSCRIBE_URL, TW, _md, category_key, esc, fmt_end, money, parse_utc, safe_json
 from site_config import asset
 
 
@@ -231,6 +231,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
         rel = ('<section class="related"><h2>同分類的其他特價</h2><div class="grid">' +
                "".join(_static_card(d, now) for d in related) + "</div></section>")
     img = (f"<img src='{esc(r['image'])}' alt='{esc(r.get('name'))}'>" if r.get("image")
+           else f"<img src='../img/{esc(r['photo'])}' alt='{esc(r.get('name'))}（會員護照上的商品照片）'>" if r.get("photo")
            else ("<span class='none storeonly'><span class='so-icon'>🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>" if r.get("store_only") else "<span class='none'>沒有照片</span>"))
     price_html = (f"<div class='big{' sale' if was else ''}'>{money(price)}{was}</div>" if price is not None
                   else "<div class='big'>官網未公開</div>")
@@ -272,7 +273,7 @@ def _static_card(d: dict, now: datetime) -> str:
     """商品頁「同分類的其他特價」：與首頁卡片相同的樣子（伺服器端產生）。"""
     pct = d.get("ap") or d.get("d")
     was = d["b"] if d.get("a") else d.get("pp")
-    img = (f'<img src="{IMG_BASE}{esc(d["im"])}" alt="" loading="lazy">' if d.get("im")
+    img = (f'<img src="{esc(img_src(d["im"], "../"))}" alt="" loading="lazy">' if d.get("im")
            else ("<span class='none storeonly'><span class='so-icon'>🏬</span><b>賣場限定</b><small>官網沒有販售<br>請到好市多賣場購買</small></span>" if d.get("so") else '<span class="none">沒有照片</span>'))
     meta, urgent = "", False
     if d.get("ch") == "s" and d.get("st") == "next":
