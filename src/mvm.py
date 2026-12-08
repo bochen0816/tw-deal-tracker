@@ -217,7 +217,7 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
             if not found:
                 continue
             (ux0, utop, ux1, ubot), hits = found
-            scale = 3
+            scale = 4
             canvas = Image.new("RGB", (round((ux1 - ux0) * scale), round((ubot - utop) * scale)), "white")
             try:
                 for x0, top, x1, bot, obj in hits:
@@ -227,7 +227,7 @@ def save_photos(pdf_bytes: bytes, items: list, codes: set, outdir: str = PHOTO_D
             except Exception as e:  # noqa: BLE001  單張圖失敗就跳過，不影響其他商品
                 print("切圖失敗", it["codes"], e, file=sys.stderr)
                 continue
-            canvas.thumbnail((360, 360))
+            canvas.thumbnail((560, 560))
             for code in set(it["codes"]) & codes:
                 canvas.save(os.path.join(outdir, f"{code}.webp"), "WEBP", quality=80)
                 saved += 1

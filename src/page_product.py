@@ -72,6 +72,8 @@ def store_history_box(rows: list[dict], today: str) -> str:
 def verdict(r: dict, today: str, now: datetime) -> tuple[str, list[str]]:
     """商品頁「現在買划算嗎？」：只陳述資料，不做保證。"""
     price = r.get("price")
+    if r.get("store_only"):
+        return "官網沒有販售，只在賣場", ["好市多官網沒有販售這件商品，只能到賣場買（可以用商品編號找）。"]
     if r.get("last_seen") != today:
         return "今天官網沒有列出這件商品", ["可能已經下架或暫時缺貨，下面是之前記錄到的價格。"]
     if price is None:
