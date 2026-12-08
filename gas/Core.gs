@@ -224,14 +224,14 @@ function manageAction_(e, a, token, reply) {
       for (var k = 1; k < rows.length; k++) if (rows[k][0] === rec.email && codes.indexOf(String(rows[k][1])) >= 0) del.push(k + 1);
       deleteRows_(ss, del);
       rows = ss.getDataRange().getValues();
-      return reply('已取消追蹤', '<p>這件商品不會再寄通知給你，相關資料已刪除。</p>',
+      return reply('已停止追蹤', '<p>這件商品不會再寄通知給你。</p>',
         {ok: true, done: 'unsub', removed: del.length, email: rec.email, items: list()});
     }
     if (a === 'unsuball') {
       for (var m = 1; m < rows.length; m++) if (rows[m][0] === rec.email) del.push(m + 1);
       deleteRows_(ss, del);
       deleteRows_(es, [rec.row]);
-      return reply('已取消全部通知', '<p>不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。</p>', {ok: true, done: 'unsuball'});
+      return reply('已取消訂閱', '<p>你的 email 與追蹤清單已全部刪除，不會再收到任何信。</p>', {ok: true, done: 'unsuball'});
     }
     return reply('你的追蹤清單', manageHtml_(rec, token, rows), {ok: true, done: 'manage', email: rec.email, items: list()});
   }

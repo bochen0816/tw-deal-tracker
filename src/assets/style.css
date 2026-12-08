@@ -281,3 +281,4 @@ footer .flinks a{color:var(--link);margin-right:16px;white-space:nowrap;display:
 .mylist .mycheck{margin-right:8px;transform:scale(1.15)}
 .mylist:has(.mycheck){list-style:none;padding-left:0}
 .primary.danger{background:#d70015;border-color:#d70015}
+.unsubbox{margin-top:40px;padding-top:20px;border-top:1px solid var(--line)}.unsubbox h2{font-size:17px;margin:0 0 6px}

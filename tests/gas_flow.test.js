@@ -133,7 +133,7 @@ test('取消單件刪除該筆；取消全部刪除 email 與所有追蹤', () =
   const tokenA = env.sheets.emails.rows.find(r => r[0] === 'a@x.com')[1];
   get(env, 'unsub', tokenA, '111');
   assert.deepStrictEqual(env.sheets.subs.rows.slice(1).map(r => r[0] + ':' + r[1]), ['a@x.com:222', 'b@x.com:111']);
-  assert.strictEqual(get(env, 'unsuball', tokenA).title, '已取消全部通知');
+  assert.strictEqual(get(env, 'unsuball', tokenA).title, '已取消訂閱');
   assert.deepStrictEqual(env.sheets.subs.rows.slice(1).map(r => r[0]), ['b@x.com']);
   assert.ok(!env.sheets.emails.rows.some(r => r[0] === 'a@x.com'));
   assert.strictEqual(get(env, 'manage', tokenA).title, '找不到這個訂閱');

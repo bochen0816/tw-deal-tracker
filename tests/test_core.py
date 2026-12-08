@@ -266,7 +266,7 @@ def test_notify_form_and_deals_json(tmp_path):
     store = next(d for d in deals["157668"] if d["ch"] == "s")
     assert (store["p"], store["b"], store["end"], store["st"]) == (3489, 4389, "2026-12-20", "now")
     priv = (out / "privacy.html").read_text(encoding="utf-8")
-    assert "取消全部通知" in priv and "隱私權與通知說明" in (out / "index.html").read_text(encoding="utf-8")
+    assert "取消訂閱" in priv and "隱私權與通知說明" in (out / "index.html").read_text(encoding="utf-8")
 
 
 def test_notify_email_regex_not_double_escaped():
@@ -395,7 +395,7 @@ def test_notify_help_page(tmp_path):
     out = tmp_path / "site"
     build_site.build(state, {}, {"date_tw": "2026-11-26"}, str(out), now=NOW)
     page = (out / "notify.html").read_text(encoding="utf-8")
-    for s in ["訂閱步驟", "確認訂閱", "垃圾郵件", "會收到什麼信", "一天最多一封", 'id="manage"', "manage-form", "取消全部"]:
+    for s in ["訂閱步驟", "確認訂閱", "垃圾郵件", "會收到什麼信", "一天最多一封", 'id="manage"', "manage-form", "取消訂閱"]:
         assert s in page, s
     assert page.count("<script>") == 1 and "a: 'manage'" in page
     idx = (out / "index.html").read_text(encoding="utf-8")

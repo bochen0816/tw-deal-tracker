@@ -22,7 +22,7 @@ function show(title, lines, items) {
   (lines || []).forEach(l => box.appendChild(el('p', 'lead', l)));
   if (!items) return;
   box.appendChild(el('h2', '', '目前追蹤的商品'));
-  if (!items.length) box.appendChild(el('p', 'fine', '目前沒有追蹤任何商品。'));
+  if (!items.length) box.appendChild(el('p', 'fine', '目前沒有追蹤任何商品。你的 email 會保留：之後在商品頁按「通知我」就直接追蹤，不用再確認。'));
   // 勾選後一次取消；每件旁邊的「取消追蹤」可以單獨取消
   const bar = el('div', 'mybar'), allBox = el('input'), allLbl = el('label', 'fine');
   allBox.type = 'checkbox'; allLbl.appendChild(allBox); allLbl.append(' 全選');
@@ -49,7 +49,8 @@ function show(title, lines, items) {
   function confirmMany(picked) {
     box.textContent = '';
     box.appendChild(el('h1', '', `停止追蹤這 ${picked.length} 件？`));
-    box.appendChild(el('p', 'lead', '之後這些商品特價或降價時，不會再寄信給你。其他商品照常通知。'));
+    box.appendChild(el('p', 'lead', '之後這些商品特價或降價時，不會再寄信給你' + (picked.length < items.length ? '，其他商品照常通知。' : '。')));
+    box.appendChild(el('p', 'fine', '你的 email 會保留：之後在商品頁按「通知我」就直接追蹤，不用再確認。'));
     const ul2 = el('ul', 'mylist'); picked.forEach(it => ul2.appendChild(el('li', '', it.name))); box.appendChild(ul2);
     const go = el('button', 'primary danger', `確定停止追蹤 ${picked.length} 件`); go.type = 'button';
     const back = el('button', 'linkbtn', '先不要，回到清單'); back.type = 'button';
@@ -58,7 +59,7 @@ function show(title, lines, items) {
     go.onclick = async () => {
       go.disabled = true; go.textContent = '處理中…'; m.textContent = '';
       const r = await call('unsubmany', picked.map(it => it.code).join(','));
-      if (r.ok) return show('已停止追蹤', ['已停止追蹤 ' + picked.length + ' 件商品，不會再寄這些商品的通知。'], r.items);
+      if (r.ok) return show('已停止追蹤', ['已停止追蹤 ' + picked.length + ' 件商品，不會再寄這些商品的通知。', '你的 email 會保留：之後在商品頁按「通知我」就直接追蹤，不用再確認。'], r.items);
       go.disabled = false; go.textContent = `確定停止追蹤 ${picked.length} 件`; m.textContent = ERR[r.error] || '發生錯誤，請稍後再試。';
     };
     box.appendChild(go); box.appendChild(el('p')).appendChild(back); box.appendChild(m);
@@ -73,22 +74,27 @@ function show(title, lines, items) {
     const link = el('a', '', it.name); link.href = 'p/' + encodeURIComponent(it.code) + '.html';
     li.appendChild(link);
     if (it.pending) li.appendChild(el('span', 'fine', '（尚未確認）'));
-    const b = el('button', 'linkbtn', '取消追蹤'); b.type = 'button';
+    const b = el('button', 'linkbtn', '停止追蹤'); b.type = 'button';
     const msg = el('span', 'fine err');
     b.onclick = async () => {
       b.disabled = true; b.textContent = '取消中…'; msg.textContent = '';
       const r = await call('unsub', it.code);
-      if (r.ok) return show('已取消追蹤', ['「' + it.name + '」不會再寄通知給你，相關資料已刪除。'], r.items);
+      if (r.ok) return show('已停止追蹤', ['「' + it.name + '」不會再寄通知給你。'], r.items);
       // 失敗時留在清單上，可以直接再按一次
       b.disabled = false; b.textContent = '再試一次'; msg.textContent = '（' + (ERR[r.error] || '發生錯誤，請稍後再試。') + '）';
     };
     li.appendChild(b); li.appendChild(msg); ul.appendChild(li);
   });
   box.appendChild(ul);
-  const all = el('button', 'linkbtn danger', '取消全部通知並刪除我的資料'); all.type = 'button';
+  box.appendChild(el('p', 'fine', '之後要查看或停止追蹤，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。'));
+  // 「取消訂閱」跟上面的「停止追蹤」分開：這個會刪除 email，之後要再收通知得重新確認
+  const sec = el('div', 'unsubbox');
+  sec.appendChild(el('h2', '', '不想再收到任何信？'));
+  sec.appendChild(el('p', 'fine', '「取消訂閱」會刪除你的 email 和所有追蹤紀錄，之後不會再收到任何信；以後想再收通知，要重新輸入 email 並確認。只想少追蹤幾件商品的話，用上面的「停止追蹤」就好，email 會保留。'));
+  const all = el('button', 'linkbtn danger', '取消訂閱並刪除我的 email'); all.type = 'button';
   all.onclick = () => confirmAll();
-  box.appendChild(el('p')).appendChild(all);
-  box.appendChild(el('p', 'fine', '之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。'));
+  sec.appendChild(all);
+  box.appendChild(sec);
 }
 function fail(r) {
   show('沒辦法完成', [ERR[r.error] || '發生錯誤，請稍後再試。']);
@@ -101,23 +107,24 @@ function fail(r) {
 function homeLink() { const h = el('a', 'more-link', '回到先別買首頁 ›'); h.href = 'index.html'; return h; }
 function confirmAll() {
   box.textContent = '';
-  box.appendChild(el('h1', '', '取消全部通知？'));
-  box.appendChild(el('p', 'lead', '會刪除你的 email 和所有追蹤的商品，之後不會再收到任何特價通知。'));
-  const b = el('button', 'primary', '確定取消全部'); b.type = 'button';
+  box.appendChild(el('h1', '', '取消訂閱？'));
+  box.appendChild(el('p', 'lead', '會刪除你的 email 和所有追蹤的商品，之後不會再收到任何信。以後想再收通知，要重新輸入 email 並確認。'));
+  box.appendChild(el('p', 'fine', '只想停止追蹤某些商品、email 先留著的話，回到追蹤清單勾選後按「停止追蹤」。'));
+  const b = el('button', 'primary', '確定取消訂閱'); b.type = 'button';
   b.onclick = async () => { b.disabled = true; const r = await call('unsuball');
-    r.ok ? show('已取消全部通知', ['不會再寄任何特價通知，你的 email 與追蹤清單已全部刪除。']) : fail(r); };
-  const back = el('a', 'more-link', '不要取消，回到追蹤清單 ›'); back.href = listUrl();
+    r.ok ? show('已取消訂閱', ['你的 email 與追蹤清單已全部刪除，不會再收到任何信。']) : fail(r); };
+  const back = el('a', 'more-link', '先不要，回到追蹤清單 ›'); back.href = listUrl();
   box.appendChild(b); box.appendChild(el('p')).appendChild(back);
 }
 (async () => {
   if (!t) return fail({error: 'no_token'});
-  if (a === 'unsuball') return confirmAll();          // 取消全部要再按一次確認，避免誤點
+  if (a === 'unsuball') return confirmAll();          // 取消訂閱要再按一次確認，避免誤點
   const r = await call(a === 'confirm' || a === 'unsub' ? a : 'manage', code);
   if (!r.ok) return fail(r);
   // 網址換成「查看清單」：重新整理或按上一頁回來時，不會重複執行確認／取消
   try { history.replaceState(null, '', listUrl()); } catch (e) { /* 舊瀏覽器略過 */ }
   if (r.done === 'confirm') show('訂閱完成 🎉', ['之後追蹤的商品有新特價或再降價時，會寄信到 ' + r.email + '。'], r.items);
-  else if (r.done === 'unsub') show('已取消追蹤', ['這件商品不會再寄通知給你，相關資料已刪除。'], r.items);
+  else if (r.done === 'unsub') show('已停止追蹤', ['這件商品不會再寄通知給你。'], r.items);
   else show('你的追蹤清單', ['通知會寄到 ' + r.email + '。'], r.items);
 })();
 }</script>

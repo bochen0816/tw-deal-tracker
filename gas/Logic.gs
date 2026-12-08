@@ -286,13 +286,13 @@ function renderEmail(items, opts) {
     '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">' + blocks + '</table>' +
     relHtml;
   var html = mailShell(inner, {siteBase: site, senderName: opts.senderName, preheader: pre,
-    footerLinks: [['管理追蹤清單', manage], ['取消全部通知', app + '?a=unsuball&t=' + token]]});
+    footerLinks: [['管理追蹤清單', manage], ['取消訂閱', app + '?a=unsuball&t=' + token]]});
 
   var text = '你追蹤的商品特價了\n\n' + items.map(function (it) {
     var b = bestDeal(it.deals);
     return b.n + '\n' + money(b.p) + (b.b ? '（原價 ' + money(b.b) + '）' : '') + '\n' + it.deals.map(mainLine).join('\n') +
       (compareLine(it.deals) ? '\n' + compareLine(it.deals) : '') + '\n看價格紀錄和比價：' + site + '/p/' + it.code + '.html?ref=mail';
-  }).join('\n\n') + '\n\n管理追蹤清單：' + manage + '\n取消全部通知：' + app + '?a=unsuball&t=' + token;
+  }).join('\n\n') + '\n\n管理追蹤清單：' + manage + '\n取消訂閱（刪除 email）：' + app + '?a=unsuball&t=' + token;
   return {subject: subject, html: html, text: text};
 }
 

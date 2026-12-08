@@ -64,7 +64,7 @@ function manageHtml_(rec, token, rows) {
     }).join('');
     return '<h2 style="font-size:17px;margin:24px 0 4px">目前追蹤的商品</h2>' +
       (items ? '<ul style="padding-left:1.2em">' + items + '</ul>' : '<p>目前沒有追蹤任何商品。</p>') +
-      '<p><a href="' + escapeHtml(c.appUrl + '?a=unsuball&t=' + encodeURIComponent(token)) + '" target="_top" style="color:#d70015">取消全部並刪除我的資料</a></p>';
+      '<p><a href="' + escapeHtml(c.appUrl + '?a=unsuball&t=' + encodeURIComponent(token)) + '" target="_top" style="color:#d70015">取消訂閱並刪除我的 email</a></p>';
 }
 
 /** 刪除未確認超過 7 天的訂閱與信箱（資料最小化）。 */
