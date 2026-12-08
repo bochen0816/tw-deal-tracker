@@ -145,7 +145,9 @@ def parse_pages(pages: list[dict]) -> list[dict]:
                 "weekday_only": bool(h and h["weekday"]),
                 "page": pi + 1,
                 # 商品文字區塊在頁面上的位置（x0, top, x1, bottom），用來找同一格的商品照片
-                "box": [round(item_w[X0], 1), round(min(item_w[TOP], orig_w[TOP]), 1), round(final[X1], 1), round(final[BOT], 1)],
+                # 商品照片所在區域：ITEM 那行以下、價格欄左邊（x0, top, x1, bottom）
+                "box": [round(item_w[X0] - 10, 1), round(item_w[TOP], 1),
+                        round(min(orig_w[X0], disc_w[X0], final[X0]), 1), round(final[BOT] + 30, 1)],
             })
     # 同一商品可能因頁首頁尾重複而出現兩次：以（編號, 售價, 期間）去重
     seen, uniq = set(), []

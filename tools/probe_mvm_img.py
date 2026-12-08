@@ -5,25 +5,22 @@ import requests, pdfplumber
 import mvm
 
 def find_photo(page, box, boxes):
-    """同一欄、在商品文字上方（或左右相鄰）的嵌入圖片；排除跟其他商品文字重疊的。回傳 (x0, top, x1, bottom) 或 None。"""
+    """中心點落在商品照片區域（ITEM 行以下、價格欄左邊）的嵌入圖片，合併成一個範圍；找不到回傳 None。"""
     x0, top, x1, bot = box
-    cands = []
+    hits = []
     for im in page.images:
         ix0, itop, ix1, ibot = im["x0"], im["top"], im["x1"], im["bottom"]
-        w, h = ix1 - ix0, ibot - itop
-        if w < 40 or h < 40 or w > page.width * 0.9:   # 太小（圖示）或整頁背景
+        if ix1 - ix0 < 15 or ibot - itop < 15 or ix1 - ix0 > page.width * 0.5:
             continue
-        overlap = max(0, min(ix1, x1 + 30) - max(ix0, x0 - 30)) / w
-        above = top - 260 < ibot <= top + 20 and overlap > 0.5
-        if not above:
-            continue
-        if any(b is not box and ix0 < b[2] and ix1 > b[0] and itop < b[3] and ibot > b[1] for b in boxes):
-            continue
-        cands.append((top - ibot, w * h, (ix0, itop, ix1, ibot)))
-    if not cands:
+        cx, cy = (ix0 + ix1) / 2, (itop + ibot) / 2
+        if x0 <= cx <= x1 and top <= cy <= bot:
+            hits.append((max(ix0, x0), max(itop, top - 10), min(ix1, x1), min(ibot, bot)))
+    if not hits:
         return None
-    cands.sort(key=lambda c: (c[0], -c[1]))
-    return cands[0][2]
+    u = (min(h[0] for h in hits), min(h[1] for h in hits), max(h[2] for h in hits), max(h[3] for h in hits))
+    if u[2] - u[0] < 30 or u[3] - u[1] < 30:
+        return None
+    return u
 
 def main():
     site = "https://www.costco.com.tw"
