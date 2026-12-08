@@ -40,6 +40,12 @@ def main():
                 page = pdf.pages[pno - 1]
                 on = [it for it in items if it["page"] == pno]
                 boxes = [it["box"] for it in on]
+                if len(rows) < 400 and pno in (3, 4, 9):
+                    page.to_image(resolution=60).save(f"probe/page{pno}.png")
+                    with open(f"probe/page{pno}.json", "w") as fj:
+                        json.dump({"w": page.width, "h": page.height,
+                                   "images": [[round(i["x0"]), round(i["top"]), round(i["x1"]), round(i["bottom"])] for i in page.images],
+                                   "items": [[it["codes"][0], it["name"][:16]] + it["box"] for it in on]}, fj, ensure_ascii=False)
                 for it in on:
                     bb = find_photo(page, it["box"], boxes)
                     code = it["codes"][0]
