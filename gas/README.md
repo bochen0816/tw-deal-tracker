@@ -31,11 +31,12 @@
 ## 自動部署（推到 main 就自動更新後台）
 - `.github/workflows/gas-deploy.yml`：gas/ 有改動並推到 main → 跑後台測試 → clasp 上傳全部 .gs 與 appsscript.json → 更新現有部署（網址不變）
 - **clasp push 會用 gas/ 的檔案整個取代編輯器裡的程式**：之後不要直接在編輯器改程式，改了也會被下次部署蓋掉
+- **12/08 已完成設定並驗證**（第一次自動部署成功，後台第 8 版）。以下是重做時的步驟：
 - 一次性設定（waitbuy.tw@gmail.com 本人操作，憑證不要貼到任何對話）：
   1. 開 https://script.google.com/home/usersettings ，把「Google Apps Script API」切到開啟
   2. 在 GitHub 專案頁 → 綠色「Code」→「Codespaces」→「Create codespace on main」（瀏覽器裡的終端機，不用安裝任何東西）
   3. 在終端機執行 `npx -y @google/clasp@3.4.1 login --no-localhost`，打開它給的網址，用 waitbuy 帳號登入並允許；最後會跳到一個打不開的 localhost 網址，把網址列整串複製貼回終端機
-  4. 執行 `gh secret set CLASPRC_JSON < ~/.clasprc.json`，把憑證存進 GitHub 的加密設定
+  4. Codespace 內建權限不能寫入 Secrets：用 `code ~/.clasprc.json` 打開檔案、全選複製，貼到 GitHub「Settings → Secrets and variables → Actions → New repository secret」，名稱 `CLASPRC_JSON`
   5. 執行 `rm ~/.clasprc.json`，然後關掉並刪除這個 Codespace
   6. 到 GitHub「Actions」→「gas-deploy」→「Run workflow」跑一次，確認成功
 - 憑證失效（例如改密碼、撤銷授權）時，部署會失敗並寄信通知，重做第 3～4 步即可
