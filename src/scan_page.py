@@ -36,7 +36,7 @@ SCAN_CSS = """
 .res .verdict-line.good{color:var(--sale)}
 .res .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 .res label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:4px}
-.res input{font:16px var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.res input,.res select{font:16px var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 .res .full{grid-column:1/-1}
 .res .warn{color:#b25000;font-size:14px}
 .res .consent{font-size:13px;color:var(--muted);margin:10px 0}
@@ -175,7 +175,8 @@ SCAN_JS = r"""
   function show(r) {
     const f = $('#result form');
     f.code.value = r.code || ''; f.original.value = r.original || ''; f.discount.value = r.discount || '';
-    f.price.value = r.price || ''; f.end.value = r.end || ''; f.pname.value = r.name || ''; f.store.value = '';
+    f.price.value = r.price || ''; f.end.value = r.end || ''; f.pname.value = r.name || '';
+    try { f.store.value = localStorage.getItem('waitbuy-store') || ''; } catch (_) { f.store.value = ''; }
     $('#result').hidden = false;
     if (!r.code || !r.price) msg('有些欄位沒認出來，請對照特價牌補上。', true);
     else if (r.confidence !== 'high') msg('價格不太確定，請對照特價牌確認。', true);
@@ -245,7 +246,8 @@ SCAN_JS = r"""
   $('#btn-report').addEventListener('click', async () => {
     const f = $('#result form');
     const body = {a: 'report', code: f.code.value.trim(), name: f.pname.value.trim(), original: num(f.original.value),
-      discount: num(f.discount.value), price: num(f.price.value), end: f.end.value, store: f.store.value.trim(), src};
+      discount: num(f.discount.value), price: num(f.price.value), end: f.end.value, store: f.store.value, src};
+    try { localStorage.setItem('waitbuy-store', f.store.value); } catch (_) {}
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
@@ -287,7 +289,7 @@ def scan_body(subscribe_url: str, img_base: str, esc) -> str:
       <label>原價<input name="original" inputmode="numeric" autocomplete="off"></label>
       <label>折扣<input name="discount" inputmode="numeric" autocomplete="off"></label>
       <label>特價到哪天（牌子上有寫才填）<input name="end" type="date"></label>
-      <label>哪家分店（選填）<input name="store" maxlength="10" placeholder="例如 內湖店"></label>
+      <label>哪家分店（選填）<select name="store"><option value="">不填</option><option>內湖店</option><option>北投店</option><option>汐止店</option><option>中和店</option><option>新莊店</option><option>南崁店</option><option>中壢店</option><option>新竹店</option><option>台中店</option><option>北屯店</option><option>嘉義店</option><option>台南店</option><option>北高雄店</option><option>高雄店</option></select></label>
       <label class="full" hidden>品名（英文，牌子上那行）<input name="pname" maxlength="60"></label>
     </div>
   </form>

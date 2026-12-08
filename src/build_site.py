@@ -902,7 +902,7 @@ const SCOPES = {
   all:       {ch: 'o', label: '所有商品', test: () => true},
   user:      {ch: 'u', label: '進行中',   test: d => d.ch === 'u'},
 };
-const CH = {s: '賣場特價', o: '線上特價', u: '網友登錄的賣場實價'};
+const CH = {s: '會員護照特價（賣場）', o: '線上特價', u: '網友登錄的賣場實價'};
 const DEFAULT = DEALS.some(SCOPES.store.test) ? 'store' : DEALS.some(SCOPES.storenext.test) ? 'storenext' : 'promo';
 const SORTS = {
   pct:   d => -(d.ap || d.d || 0),
@@ -1208,7 +1208,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
 <section class="hero">
   <h1>好市多的特價，<br>一次看完。</h1>
   <p>賣場會員護照優惠和線上購物特價，每天清晨自動整理。折多少、什麼時候結束，都寫清楚。</p>
-  <div class="go"><a class="more-link" href="#deals" data-goch="s">看賣場特價 ›</a><a class="more-link" href="#deals" data-goch="o">看線上特價 ›</a><a class="more-link" href="scan.html">賣場實價登錄 ›</a></div>
+  <div class="go"><a class="more-link" href="#deals" data-goch="s">看會員護照特價 ›</a><a class="more-link" href="#deals" data-goch="o">看線上特價 ›</a><a class="more-link" href="scan.html">賣場實價登錄 ›</a></div>
   <ul class="facts">
     <li><b>{n_store:,} 件</b><span>賣場特價{esc(store_note)}</span></li>
     <li><b>{stats['promo']:,} 件</b><span>線上特價</span></li>
@@ -1231,12 +1231,12 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
 
 <section id="deals" class="tools">
   <div class="seg" role="group" aria-label="通路">
-    <button data-ch="s" aria-pressed="false">賣場特價<small>{n_store}</small></button>
+    <button data-ch="s" aria-pressed="false">會員護照<small>{n_store}</small></button>
     <button data-ch="o" aria-pressed="false">線上特價<small>{stats['promo']}</small></button>
     <button data-ch="u" aria-pressed="false">網友登錄<small>{len(users)}</small></button>
   </div>
   <div class="head">
-    <h2 id="title">賣場特價</h2>
+    <h2 id="title">會員護照特價（賣場）</h2>
     <div class="textlinks" id="scopes" role="group" aria-label="顯示範圍"></div>
   </div>
   <p class="chnote" id="chnote" hidden>{COMMUNITY_NOTE} <a href="scan.html">在賣場看到特價？拍一張登錄 ›</a></p>
