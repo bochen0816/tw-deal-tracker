@@ -69,7 +69,7 @@ def build_index(deals: list[dict], meta: dict, root_out: str, stats: dict, recen
   </div>
   <p class="chnote" id="chnote" hidden>{COMMUNITY_NOTE} <a href="scan.html">在賣場看到特價？拍一張登錄 ›</a></p>
   <div class="row2">
-    <label class="search">{SEARCH_ICON}<input id="q" type="search" placeholder="搜尋商品，例如：衛生紙、咖啡" aria-label="搜尋商品" autocomplete="off"></label>
+    <label class="search">{SEARCH_ICON}<input id="q" type="search" placeholder="搜尋商品：中英文品名或編號，例如 咖啡、Kirkland" aria-label="搜尋商品" autocomplete="off"></label>
     <select id="sort" class="sort" aria-label="排序方式">
       <option value="pct">折扣最多</option><option value="save">省最多錢</option>
       <option value="end">最快結束</option><option value="price">價格低到高</option>

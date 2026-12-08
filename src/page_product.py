@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from charts import svg_chart, svg_periods
 from community import FLAG_JS, community_box
 from layout import page
-from site_config import CAT_LABELS_ALL, IMG_BASE, img_src, SITE_BASE, SITE_NAME, SUBSCRIBE_URL, TW, _md, category_key, esc, fmt_end, money, parse_utc, safe_json
+from site_config import CAT_LABELS_ALL, IMG_BASE, img_src, en_name, SITE_BASE, SITE_NAME, SUBSCRIBE_URL, TW, _md, category_key, esc, fmt_end, money, parse_utc, safe_json
 from site_config import asset
 
 
@@ -185,6 +185,9 @@ def product_jsonld(code: str, r: dict, today: str, now: datetime, store_deal: di
                        "priceValidUntil": store_deal["ed"], "availability": "https://schema.org/InStoreOnly",
                        "seller": seller, "description": "會員護照賣場售價"})
     product = {"@type": "Product", "name": r.get("name") or "", "sku": code, "url": canonical}
+    en = en_name(r.get("url"), r.get("name"))
+    if en:
+        product["alternateName"] = en
     if r.get("image"):
         product["image"] = r["image"]
     if offers:
@@ -202,6 +205,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
     end = parse_utc(r.get("promo_end"))
     promo_active = bool(r.get("promo_amount")) and (end is None or end > now)
     cat = CAT_LABELS_ALL[category_key(r.get("url"))]
+    en = en_name(r.get("url"), r.get("name"))   # 英文品名（取自官網網址）
     online_note = ""
     if promo_active:
         lt, urgent = _left_text(end, now)
@@ -250,7 +254,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
   <div class="ph">{img}</div>
   <div>
     <div class="crumb">{esc(cat)}</div>
-    <h1>{esc(r.get('name'))}</h1>
+    <h1>{esc(r.get('name'))}</h1>{f'<p class="en-name" lang="en">{esc(en)}</p>' if en else ""}
     <p class="summary">{esc(summary_sentence(r, today, now, store_deal))}</p>
     {store_box(store_deal)}
     {online_html}
@@ -268,7 +272,7 @@ def build_product(code: str, r: dict, hist: list[tuple[str, float]], today: str,
 {rel}</div>{product_jsonld(code, r, today, now, store_deal, f"{SITE_BASE}/p/{code}.html")}"""
     desc = f"{r.get('name')} 目前 {money(price)}。{say}。附每日價格紀錄。"
     with open(os.path.join(out_dir, f"{code}.html"), "w", encoding="utf-8") as f:
-        f.write(page(f"{r.get('name')}｜價格紀錄｜{SITE_NAME}", body, desc, f"{SITE_BASE}/p/{code}.html", "../"))
+        f.write(page(f"{r.get('name')}{'（' + en + '）' if en else ''}｜價格紀錄｜{SITE_NAME}", body, desc, f"{SITE_BASE}/p/{code}.html", "../"))
 
 
 def _static_card(d: dict, now: datetime) -> str:
@@ -292,4 +296,5 @@ def _static_card(d: dict, now: datetime) -> str:
     meta_html = f'<div class="{meta_cls}">{esc(meta)}</div>' if meta else ""
     return (f'<a class="card" href="{esc(d["c"])}.html"><div class="ph">{img}{badge}{flag}</div>'
             f'<div class="name">{esc(d["n"])}</div>'
+            + (f'<div class="en" lang="en">{esc(d["en"])}</div>' if d.get("en") else "") +
             f'<div class="{price_cls}">{money(d["p"])}{was_html}</div>{meta_html}</a>')

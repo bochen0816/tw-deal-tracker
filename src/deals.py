@@ -6,7 +6,7 @@ import os
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from site_config import RECENT_DAYS, TW, category_key, fmt_end, img_key, money, parse_utc, store_photo
+from site_config import RECENT_DAYS, TW, category_key, fmt_end, img_key, money, parse_utc, store_photo, en_name
 
 
 def compute_deals(state: dict, today: str, now: datetime) -> list[dict]:
@@ -36,7 +36,7 @@ def compute_deals(state: dict, today: str, now: datetime) -> list[dict]:
             "a": promo if promo_active else None, "ap": promo_pct,
             "e": r.get("promo_end") if promo_active else None, "ef": fmt_end(r.get("promo_end")) if promo_active else "",
             "pp": prev if drop_pct is not None else None, "d": drop_pct, "dc": changed if drop_pct is not None else None,
-            "low": is_low, "g": r.get("group") or "", "k": category_key(r.get("url")), "ch": "o", "im": img_key(r.get("image")),
+            "low": is_low, "g": r.get("group") or "", "k": category_key(r.get("url")), "ch": "o", "im": img_key(r.get("image")), "en": en_name(r.get("url"), r.get("name")),
         })
     deals.sort(key=lambda x: -(max(x["ap"] or 0, x["d"] or 0)))
     return deals
@@ -68,7 +68,8 @@ def compute_store_deals(items: list[dict], state: dict, today: str) -> list[dict
             "e": f"{it['end']}T15:59:59Z",  # 台灣時間當天 23:59:59
             "sd": it["start"], "ed": it["end"], "st": status, "wk": bool(it.get("weekday_only")),
             "oa": bool(it.get("online_also")), "k": category_key(r.get("url")), "pg": True,   # 官網沒賣的也有本站頁面
-            "im": img_key(r.get("image")) if r else store_photo(code), "so": not r,   # so＝只在賣場賣、官網沒有
+            "im": img_key(r.get("image")) if r else store_photo(code), "so": not r,
+            "en": en_name(r.get("url"), r.get("name")) if r else "",   # so＝只在賣場賣、官網沒有
             "pp": None, "d": None, "dc": None, "low": False, "g": "",
         }
         old = best.get(code)

@@ -58,10 +58,12 @@ function source() {
   if (!loading) { loading = true; fetch('all.json').then(r => r.json()).then(j => { ALL = j; render(); }); }
   return null;
 }
+const norm = s => s.toLowerCase().replace(/['’`]/g, '').replace(/[-_/]+/g, ' ');
 function matchQ(d) {
   if (!st.q) return true;
-  const n = d.n.toLowerCase();
-  return st.q.toLowerCase().split(/\s+/).every(t => n.includes(t));
+  // 中文品名、英文品名、商品編號都能搜；英文忽略大小寫與撇號（L'Original＝LOriginal）
+  const n = norm(d.n + ' ' + (d.en || '') + ' ' + d.c);
+  return norm(st.q).split(/\s+/).filter(Boolean).every(t => n.includes(t));
 }
 function card(d) {
   if (d.ch === 'u') return userCard(d);
@@ -78,7 +80,7 @@ function card(d) {
   else if (d.low) meta = '本站紀錄最低價';
   return `<a class="card" href="${href}"${ext}>
 <div class="ph">${img}${pct ? `<span class="badge">-${Math.round(pct)}%</span>` : ''}${d.wk ? '<span class="flag">平日限定</span>' : ''}</div>
-<div class="name">${esc(d.n)}</div>
+<div class="name">${esc(d.n)}</div>${d.en ? `<div class="en" lang="en">${esc(d.en)}</div>` : ''}
 <div class="price${was ? ' sale' : ''}">${fmt(d.p)}${was ? `<s>${fmt(was)}</s>` : ''}</div>
 ${meta ? `<div class="meta${urgent ? ' urgent' : ''}">${meta}</div>` : ''}</a>`;
 }

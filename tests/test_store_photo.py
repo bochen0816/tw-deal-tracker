@@ -14,3 +14,13 @@ def test_find_photo_union_of_images_in_cell():
 
 def test_find_photo_none():
     assert mvm.find_photo([(200, 632, 280, 719, "x")], [4, 600, 180, 750]) is None
+
+
+def test_en_name_from_url():
+    from site_config import en_name
+    assert en_name("https://www.costco.com.tw/x/Truffle-Soy-Sauce-500-ml-X-2-Bottle/p/100495", "皇家松露") == "Truffle Soy Sauce"
+    # 網址吃掉小數點（1.36 kg → 136 kg）：容量數量不放英文名
+    assert en_name("https://www.costco.com.tw/x/Kirkland-Signature-Colombian-Supremo-Coffee-Bean-136-kg/p/1", "") == "Kirkland Signature Colombian Supremo Coffee Bean"
+    assert en_name("https://www.costco.com.tw/x/SOTO-21kW-Foldable-Stove/p/1", "") == "SOTO Foldable Stove"
+    assert en_name("https://www.costco.com.tw/x/tire/p/1", "") == ""
+    assert en_name(None) == ""

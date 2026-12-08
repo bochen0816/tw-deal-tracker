@@ -260,3 +260,7 @@ table.changes td:last-child{text-align:right}
   background:linear-gradient(160deg,#eef1e6,#f5f5f7);color:#4d5a2c;text-align:center;font-size:15px;line-height:1.4}
 .storeonly .so-icon{font-size:34px;line-height:1}.storeonly b{font-size:17px;color:#3f4a24}
 .storeonly small{font-size:12px;color:#6e6e73}
+
+/* 英文品名（取自官網網址）：卡片一行、商品頁標題下方 */
+.card .en{margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-name{margin:-4px 0 10px;font-size:15px;color:var(--muted)}

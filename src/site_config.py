@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 
@@ -150,6 +151,32 @@ def store_photo(code: str) -> str:
     """官網沒有照片的賣場限定商品，若有從會員護照切下的照片，回傳 im 用的路徑。"""
     import os
     return f"so/{code}.webp" if os.path.exists(os.path.join("data", "store_img", f"{code}.webp")) else ""
+
+
+_EN_SKIP = {"tire", "tires", "product"}
+
+
+def en_name(url: str | None, name: str | None = "") -> str:
+    """英文品名：取自官網商品網址（…/Truffle-Soy-Sauce-500-ml-X-2-Bottle/p/100495）。
+
+    官網中文品名常是翻譯過的，有人只記得英文；網址的英文名稱不用另外抓。太短、通用字（tire）或與中文品名相同時不顯示。
+    """
+    m = re.search(r"/([^/]+)/p/[^/]+$", url or "")
+    if not m:
+        return ""
+    en = m.group(1).replace("-", " ")
+    # 網址會吃掉小數點（1.36 公斤 → 136 kg），容量、數量交給中文品名，英文只留名稱
+    en = re.sub(r"(?i)\bX\s*\d+(\s+[A-Za-z]+)?\b", " ", en)
+    en = re.sub(r"(?i)\b\d+\s*(kg|g|mg|ml|l|cl|cm|mm|m|oz|lb|lbs|cc|w|mah|inch|in|count|ct|pack|pk|pcs|piece|pieces|"
+                r"sheet|sheets|roll|rolls|bag|bags|can|cans|bottle|bottles|box|boxes|capsule|capsules|tablet|tablets|"
+                r"pair|pairs|set|sets)\b", " ", en)
+    en = re.sub(r"\b\d+(kw|w|v|gb|tb|mah|hz|kg|g|ml|l|cm|mm|m|oz|lb|cc)\b", " ", en, flags=re.I)   # 21kW（原 2.1kW）
+    en = re.sub(r"\s+", " ", en).strip()
+    if len(en) < 4 or en.lower() in _EN_SKIP or not re.search(r"[A-Za-z]{2}", en):
+        return ""
+    if en.lower() == re.sub(r"[^\w ]", "", (name or "")).strip().lower():
+        return ""
+    return en
 
 
 def img_key(url: str | None) -> str:

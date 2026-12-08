@@ -58,8 +58,10 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         if r.get("last_seen") == today and r.get("price") is not None:
             d = by_code.get(code) or {"c": code, "n": r.get("name") or "", "p": r["price"], "b": r.get("base_price"),
                                       "a": None, "ap": None, "e": None, "pp": None, "d": None,
-                                      "low": False, "k": category_key(r.get("url")), "im": img_key(r.get("image"))}
-            listed.append({k: d.get(k) for k in ("c", "n", "p", "b", "a", "ap", "e", "pp", "d", "dc", "low", "k", "im")})
+                                      "low": False, "k": category_key(r.get("url")), "im": img_key(r.get("image")),
+                                      "en": en_name(r.get("url"), r.get("name"))}
+            listed.append({k: d.get(k) for k in ("c", "n", "p", "b", "a", "ap", "e", "pp", "d", "dc", "low", "k", "im", "en")
+                           if k != "en" or d.get("en")})
     stats = receipt_stats(deals, store, meta.get("unique_count") or len(state))
     reports_by_code: dict[str, list[dict]] = defaultdict(list)
     recent = []
