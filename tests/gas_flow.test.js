@@ -21,6 +21,7 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
   Sheet.prototype = {
     appendRow(r) { this.rows.push(r.slice()); },
     setFrozenRows() {},
+    getLastRow() { return this.rows.length; },
     getDataRange() { const rows = this.rows; return {getValues: () => rows.map(r => r.slice())}; },
     getRange(r, c, nr = 1, nc = 1) {
       const sh = this;
@@ -29,6 +30,25 @@ function makeEnv({deals, status, now = '2026-12-01T00:00:00Z'}) {
         setValues(vals) { vals.forEach((row, i) => row.forEach((v, j) => { while (sh.rows.length < r + i) sh.rows.push([]); sh.rows[r - 1 + i][c - 1 + j] = v; })); },
         setFontWeight() {}, setWrap() {},
         clearContent() { if (sh.rows[r - 1]) sh.rows[r - 1] = sh.rows[r - 1].map(() => ''); },
+        getValues() {
+          const out = [];
+          for (let i = 0; i < nr; i++) { const row = sh.rows[r - 1 + i] || []; out.push(Array.from({length: nc}, (_, j) => row[c - 1 + j] === undefined ? '' : row[c - 1 + j])); }
+          return out;
+        },
+        // 跟 Google 試算表的「尋找」一樣：在這個範圍內找完全相同的儲存格
+        createTextFinder(v) {
+          const f = {matchEntireCell() { return f; }, matchCase() { return f; },
+            findAll() {
+              const hits = [];
+              for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
+                const cell = (sh.rows[r - 1 + i] || [])[c - 1 + j];
+                if (cell !== undefined && String(cell) === String(v)) hits.push({getRow: () => r + i});
+              }
+              return hits;
+            },
+            findNext() { return f.findAll()[0] || null; }};
+          return f;
+        },
       };
     },
     // 跟真的 Google 試算表一樣：不能刪掉所有未凍結的列（只剩標題列＋最後一列時會出錯）

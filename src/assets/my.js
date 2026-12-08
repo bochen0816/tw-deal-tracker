@@ -16,6 +16,25 @@ const ERR = {no_token: '連結不完整，請從信件裡的連結開啟。', no
              network: '連不上通知後台，請檢查網路後再試一次。', timeout: '通知後台回應太慢，請再試一次。',
              busy: '系統忙碌中，請稍後再試一次。', server: '通知後台發生錯誤，請稍後再試一次。'};
 const listUrl = () => 'my.html?' + new URLSearchParams({a: 'manage', t});
+// 記住這台裝置上已確認的信箱（只存雜湊值），商品頁訂閱時可以馬上顯示結果；跟 mail_notice.js 同一套
+async function markConfirmed(email, yes) {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('waitbuy:' + email.trim().toLowerCase()));
+    const k = Array.from(new Uint8Array(buf).slice(0, 8), b => b.toString(16).padStart(2, '0')).join('');
+    const l = JSON.parse(localStorage.getItem('waitbuy-ok') || '[]').filter(x => x !== k); if (yes) l.push(k);
+    localStorage.setItem('waitbuy-ok', JSON.stringify(l.slice(-20)));
+  } catch (e) { /* 舊瀏覽器、無痕模式略過 */ }
+}
+// 先更新畫面，背景再跟後台確認（後台約 2–4 秒）；失敗就還原清單並說明哪些沒處理成功
+let EMAIL = '';
+function saveInBackground(promise, items, names) {
+  const s = el('p', 'fine syncing', '正在儲存…'); box.appendChild(s);
+  promise.then(r => {
+    if (r.ok) { s.textContent = '已儲存 ✓'; s.classList.add('done'); return; }
+    show('沒有停止追蹤成功', [(ERR[r.error] || '發生錯誤，請稍後再試。') + ' 「' + names.join('」「') + '」還在追蹤中，可以再試一次。'], items);
+    box.querySelector('h1').classList.add('err-title');
+  });
+}
 function show(title, lines, items) {
   box.textContent = '';
   box.appendChild(el('h1', '', title));
@@ -56,11 +75,11 @@ function show(title, lines, items) {
     const back = el('button', 'linkbtn', '先不要，回到清單'); back.type = 'button';
     const m = el('p', 'fine err');
     back.onclick = () => show('你的追蹤清單', [], items);
-    go.onclick = async () => {
-      go.disabled = true; go.textContent = '處理中…'; m.textContent = '';
-      const r = await call('unsubmany', picked.map(it => it.code).join(','));
-      if (r.ok) return show('已停止追蹤', ['已停止追蹤 ' + picked.length + ' 件商品，不會再寄這些商品的通知。', '你的 email 會保留：之後在商品頁按「通知我」就直接追蹤，不用再確認。'], r.items);
-      go.disabled = false; go.textContent = `確定停止追蹤 ${picked.length} 件`; m.textContent = ERR[r.error] || '發生錯誤，請稍後再試。';
+    go.onclick = () => {
+      const p = call('unsubmany', picked.map(it => it.code).join(','));
+      show('已停止追蹤', ['已停止追蹤 ' + picked.length + ' 件商品，不會再寄這些商品的通知。', '你的 email 會保留：之後在商品頁按「通知我」就直接追蹤，不用再確認。'],
+           items.filter(x => !picked.includes(x)));
+      saveInBackground(p, items, picked.map(x => x.name));
     };
     box.appendChild(go); box.appendChild(el('p')).appendChild(back); box.appendChild(m);
   }
@@ -76,12 +95,10 @@ function show(title, lines, items) {
     if (it.pending) li.appendChild(el('span', 'fine', '（尚未確認）'));
     const b = el('button', 'linkbtn', '停止追蹤'); b.type = 'button';
     const msg = el('span', 'fine err');
-    b.onclick = async () => {
-      b.disabled = true; b.textContent = '取消中…'; msg.textContent = '';
-      const r = await call('unsub', it.code);
-      if (r.ok) return show('已停止追蹤', ['「' + it.name + '」不會再寄通知給你。'], r.items);
-      // 失敗時留在清單上，可以直接再按一次
-      b.disabled = false; b.textContent = '再試一次'; msg.textContent = '（' + (ERR[r.error] || '發生錯誤，請稍後再試。') + '）';
+    b.onclick = () => {
+      const p = call('unsub', it.code);
+      show('已停止追蹤', ['「' + it.name + '」不會再寄通知給你。'], items.filter(x => x !== it));
+      saveInBackground(p, items, [it.name]);
     };
     li.appendChild(b); li.appendChild(msg); ul.appendChild(li);
   });
@@ -118,6 +135,7 @@ function confirmAll() {
   box.appendChild(el('p', 'fine', '只想停止追蹤某些商品、email 先留著的話，回到追蹤清單勾選後按「停止追蹤」。'));
   const b = el('button', 'primary', '確定取消訂閱'); b.type = 'button';
   b.onclick = async () => { b.disabled = true; const r = await call('unsuball');
+    if (r.ok && EMAIL) markConfirmed(EMAIL, false);
     r.ok ? show('已取消訂閱', ['你的 email 與追蹤清單已全部刪除，不會再收到任何信。']) : fail(r); };
   const back = el('a', 'more-link', '先不要，回到追蹤清單 ›'); back.href = listUrl();
   box.appendChild(b); box.appendChild(el('p')).appendChild(back);
@@ -127,6 +145,8 @@ function confirmAll() {
   if (a === 'unsuball') return confirmAll();          // 取消訂閱要再按一次確認，避免誤點
   const r = await call(a === 'confirm' || a === 'unsub' ? a : 'manage', code);
   if (!r.ok) return fail(r);
+  EMAIL = r.email || '';
+  if (EMAIL && (r.done === 'confirm' || (r.items.length && !r.items.some(i => i.pending)))) markConfirmed(EMAIL, true);
   // 網址換成「查看清單」：重新整理或按上一頁回來時，不會重複執行確認／取消
   try { history.replaceState(null, '', listUrl()); } catch (e) { /* 舊瀏覽器略過 */ }
   if (r.done === 'confirm') show('訂閱完成 🎉', ['之後追蹤的商品有新特價或再降價時，會寄信到 ' + r.email + '。'], r.items);

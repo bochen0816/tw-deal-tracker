@@ -289,3 +289,6 @@ footer .flinks a{color:var(--link);margin-right:16px;white-space:nowrap;display:
 .unsub-tip{margin:0 0 16px;font-size:13px;color:var(--muted)}
 .unsub-btn{font:600 15px var(--font);color:#d70015;background:#fff;border:1.5px solid #d70015;border-radius:980px;padding:10px 22px;cursor:pointer}
 .unsub-btn:hover{background:#d70015;color:#fff}
+/* 停止追蹤：先更新畫面、背景儲存的狀態 */
+.syncing{color:var(--muted);transition:opacity .6s}.syncing.done{color:#2e7d32}
+.err-title{color:#d70015}

@@ -21,9 +21,10 @@ function dealsCached_() {
 }
 
 function findEmail_(sh, email) {
-  var v = sh.getDataRange().getValues();
-  for (var i = 1; i < v.length; i++) if (v[i][0] === email) return {row: i + 1, token: v[i][1], confirmed: v[i][2] === true, lastSent: v[i][4]};
-  return null;
+  var row = findRows_(sh, 1, email)[0];
+  if (!row) return null;
+  var v = sh.getRange(row, 1, 1, 5).getValues()[0];
+  return v[0] === email ? {row: row, token: v[1], confirmed: v[2] === true, lastSent: v[4]} : null;
 }
 
 /**
@@ -33,7 +34,7 @@ function findEmail_(sh, email) {
 function requestManage_(email) {
   var es = emailsSheet_(), rec = findEmail_(es, email), now = new Date();
   if (rec && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime())) {
-    var rows = subsSheet_().getDataRange().getValues().filter(function (r, i) { return i > 0 && r[0] === email; });
+    var rows = subsOf_(subsSheet_(), email).map(function (x) { return x.r; });
     if (rec.confirmed) sendManage_(email, rec.token, rows);
     else sendConfirm_(email, rec.token, rows.length ? String(rows[0][2] || rows[0][1]) : '');
     es.getRange(rec.row, 5).setValue(now.toISOString());

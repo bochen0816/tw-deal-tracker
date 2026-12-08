@@ -140,15 +140,12 @@ function doPost(e) {
     var es = emailsSheet_(), ss = subsSheet_(), now = new Date();
     var rec = findEmail_(es, email);
     if (!rec) {
-      es.appendRow([email, Utilities.getUuid(), false, now.toISOString(), '']);
-      rec = findEmail_(es, email);
+      var tok = Utilities.getUuid();
+      es.appendRow([email, tok, false, now.toISOString(), '']);
+      rec = {row: es.getLastRow(), token: tok, confirmed: false, lastSent: ''};   // 剛新增的就在最後一列，不用重讀
     }
-    var rows = ss.getDataRange().getValues(), mine = 0, found = 0;
-    for (var i = 1; i < rows.length; i++) {
-      if (rows[i][0] !== email) continue;
-      mine++;
-      if (String(rows[i][1]) === code) found = i + 1;
-    }
+    var subs = subsOf_(ss, email), mine = subs.length, found = 0;
+    subs.forEach(function (x) { if (String(x.r[1]) === code) found = x.row; });
     if (!found && mine >= MAX_SUBS_PER_EMAIL) return json_({ok: false, error: 'too_many'});
     var status = rec.confirmed ? 'active' : 'pending';
     if (!found) {
@@ -187,52 +184,74 @@ function doGet(e) {
   // 網站的 my.html 用 fmt=json 呼叫；舊信件裡直接連到這裡的連結仍回傳網頁
   var reply = function (title, html, data) { return asJson ? json_(data) : page_(title, html); };
   if (!token) return reply('連結不完整', '<p>請從通知信中的連結開啟。</p>', {ok: false, error: 'no_token'});
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return reply('系統忙碌中', '<p>請稍後再試一次。</p>', {ok: false, error: 'busy'});
+  // 只看清單不用排隊等鎖；會改資料的（確認、停止追蹤、取消訂閱）才上鎖
+  var lock = a === 'manage' || !a ? null : LockService.getScriptLock();
+  if (lock && !lock.tryLock(20000)) return reply('系統忙碌中', '<p>請稍後再試一次。</p>', {ok: false, error: 'busy'});
   try {
     return manageAction_(e, a, token, reply);
   } catch (err) {
     console.error('doGet ' + a + ' 失敗：' + (err && err.stack || err));
     return reply('沒辦法完成', '<p>系統發生錯誤，請稍後再試。</p>', {ok: false, error: 'server', detail: String(err && err.message || err)});
   } finally {
-    lock.releaseLock();
+    if (lock) lock.releaseLock();
   }
 }
 
-/** 確認訂閱／查看清單／取消（doGet 已取得鎖）。 */
+/**
+ * 在某一欄找完全相同的值，回傳列號（找不到回傳 0／空陣列）。
+ * 用 Google 試算表內建的「尋找」，不用把整張表讀進來；訂閱的人多了也不會變慢。
+ */
+function findRows_(sh, col, value) {
+  var last = sh.getLastRow();
+  if (last < 2 || !value) return [];
+  return sh.getRange(2, col, last - 1, 1).createTextFinder(String(value)).matchEntireCell(true).matchCase(true)
+    .findAll().map(function (r) { return r.getRow(); });
+}
+
+/** 某個信箱的所有追蹤：[{row, r: [email, code, name, status, created, lastKey]}]，只讀這些列所在的範圍。 */
+function subsOf_(ss, email) {
+  var rowsNo = findRows_(ss, 1, email);
+  if (!rowsNo.length) return [];
+  var lo = Math.min.apply(null, rowsNo), hi = Math.max.apply(null, rowsNo);
+  var block = ss.getRange(lo, 1, hi - lo + 1, 6).getValues();
+  return rowsNo.map(function (n) { return {row: n, r: block[n - lo]}; })
+    .filter(function (x) { return x.r[0] === email; });
+}
+
+/** 確認訂閱／查看清單／停止追蹤／取消訂閱（寫入時 doGet 已取得鎖）。 */
 function manageAction_(e, a, token, reply) {
-  {
-    var es = emailsSheet_(), v = es.getDataRange().getValues(), rec = null;
-    for (var i = 1; i < v.length; i++) if (v[i][1] === token) { rec = {row: i + 1, email: v[i][0]}; break; }
-    if (!rec) return reply('找不到這個訂閱', '<p>這個連結可能已失效，或資料已經刪除。</p>', {ok: false, error: 'not_found'});
-    var ss = subsSheet_(), rows = ss.getDataRange().getValues(), del = [];
-    var list = function () {
-      return rows.filter(function (r, idx) { return idx > 0 && r[0] === rec.email; })
-        .map(function (r) { return {code: String(r[1]), name: String(r[2] || r[1]), pending: r[3] === 'pending'}; });
-    };
-    if (a === 'confirm') {
-      es.getRange(rec.row, 3).setValue(true);
-      for (var j = 1; j < rows.length; j++) if (rows[j][0] === rec.email && rows[j][3] === 'pending') { ss.getRange(j + 1, 4).setValue('active'); rows[j][3] = 'active'; }
-      return reply('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。</p>' +
-        manageHtml_(rec, token, rows) +
-        '<p style="font-size:13px;color:#6e6e73">之後要查看或取消，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>',
-        {ok: true, done: 'confirm', email: rec.email, items: list()});
-    }
-    if (a === 'unsub' || a === 'unsubmany') {
-      // 注意：Apps Script 網頁應用程式不接受名為「c」的參數（請求會直接失敗、程式不會執行），商品編號一律用 code
-      var codes = String(e.parameter.code || e.parameter.c || '').split(',').filter(function (x) { return validCode(x); });
-      for (var k = 1; k < rows.length; k++) if (rows[k][0] === rec.email && codes.indexOf(String(rows[k][1])) >= 0) del.push(k + 1);
-      deleteRows_(ss, del);
-      rows = ss.getDataRange().getValues();
-      return reply('已停止追蹤', '<p>這件商品不會再寄通知給你。</p>',
-        {ok: true, done: 'unsub', removed: del.length, email: rec.email, items: list()});
-    }
-    if (a === 'unsuball') {
-      for (var m = 1; m < rows.length; m++) if (rows[m][0] === rec.email) del.push(m + 1);
-      deleteRows_(ss, del);
-      deleteRows_(es, [rec.row]);
-      return reply('已取消訂閱', '<p>你的 email 與追蹤清單已全部刪除，不會再收到任何信。</p>', {ok: true, done: 'unsuball'});
-    }
-    return reply('你的追蹤清單', manageHtml_(rec, token, rows), {ok: true, done: 'manage', email: rec.email, items: list()});
+  var es = emailsSheet_(), hit = findRows_(es, 2, token)[0], rec = null;
+  if (hit) {
+    var er = es.getRange(hit, 1, 1, 2).getValues()[0];
+    if (er[1] === token) rec = {row: hit, email: er[0]};
   }
+  if (!rec) return reply('找不到這個訂閱', '<p>這個連結可能已失效，或資料已經刪除。</p>', {ok: false, error: 'not_found'});
+  var ss = subsSheet_(), mine = subsOf_(ss, rec.email);
+  var list = function () {
+    return mine.map(function (x) { return {code: String(x.r[1]), name: String(x.r[2] || x.r[1]), pending: x.r[3] === 'pending'}; });
+  };
+  var asRows = function () { return [[]].concat(mine.map(function (x) { return x.r; })); };   // manageHtml_ 用（第一列當標題略過）
+  if (a === 'confirm') {
+    es.getRange(rec.row, 3).setValue(true);
+    mine.forEach(function (x) { if (x.r[3] === 'pending') { ss.getRange(x.row, 4).setValue('active'); x.r[3] = 'active'; } });
+    return reply('訂閱完成', '<p>之後追蹤的商品有新特價或再降價時，會寄信到 ' + escapeHtml(rec.email) + '。</p>' +
+      manageHtml_(rec, token, asRows()) +
+      '<p style="font-size:13px;color:#6e6e73">之後要查看或停止追蹤，可以用確認信裡的「管理我的追蹤」，或任何一封通知信下方的連結。</p>',
+      {ok: true, done: 'confirm', email: rec.email, items: list()});
+  }
+  if (a === 'unsub' || a === 'unsubmany') {
+    // 注意：Apps Script 網頁應用程式不接受名為「c」的參數（請求會直接失敗、程式不會執行），商品編號一律用 code
+    var codes = String(e.parameter.code || e.parameter.c || '').split(',').filter(function (x) { return validCode(x); });
+    var gone = mine.filter(function (x) { return codes.indexOf(String(x.r[1])) >= 0; });
+    deleteRows_(ss, gone.map(function (x) { return x.row; }));
+    mine = mine.filter(function (x) { return gone.indexOf(x) < 0; });   // 剩下的直接算，不再重讀
+    return reply('已停止追蹤', '<p>這件商品不會再寄通知給你。</p>',
+      {ok: true, done: 'unsub', removed: gone.length, email: rec.email, items: list()});
+  }
+  if (a === 'unsuball') {
+    deleteRows_(ss, mine.map(function (x) { return x.row; }));
+    deleteRows_(es, [rec.row]);
+    return reply('已取消訂閱', '<p>你的 email 與追蹤清單已全部刪除，不會再收到任何信。</p>', {ok: true, done: 'unsuball'});
+  }
+  return reply('你的追蹤清單', manageHtml_(rec, token, asRows()), {ok: true, done: 'manage', email: rec.email, items: list()});
 }

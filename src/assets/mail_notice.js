@@ -13,3 +13,20 @@ function mailNotice(box, email, title, sentTo, tail) {
   box.setAttribute('role', 'status');
   box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
 }
+
+// 記住「這台裝置上哪些 email 已經確認過訂閱」，下次訂閱可以馬上顯示結果。
+// 只存 email 的雜湊值（看不出原本的 email），不存 email 本身。
+var OK_KEY = 'waitbuy-ok';
+async function emailKey(email) {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('waitbuy:' + email.trim().toLowerCase()));
+    return Array.from(new Uint8Array(buf).slice(0, 8), b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return ''; }
+}
+function okList() { try { return JSON.parse(localStorage.getItem(OK_KEY) || '[]'); } catch (e) { return []; } }
+async function markConfirmed(email, yes) {
+  const k = await emailKey(email); if (!k) return;
+  const l = okList().filter(x => x !== k); if (yes) l.push(k);
+  try { localStorage.setItem(OK_KEY, JSON.stringify(l.slice(-20))); } catch (e) { /* 無痕模式等略過 */ }
+}
+async function isConfirmed(email) { const k = await emailKey(email); return !!k && okList().includes(k); }
