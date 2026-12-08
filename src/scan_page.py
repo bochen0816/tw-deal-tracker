@@ -236,7 +236,7 @@ SCAN_JS = r"""
       box.appendChild(d);
     };
     block('跟官網比', off, '資料來源：好市多官網與會員護照。');
-    block('跟網友登錄比', usr, '網友登錄沒有人工查證，可能有誤，僅供參考；各分店價格不一定相同，實際以賣場現場為準。');
+    block('跟網友登錄比', usr, '網友登錄沒有人工查證，可能有誤，僅供參考；出清品不一定每家都還有貨，實際以賣場現場為準。');
     $('#result .warn').textContent = warn.join(' ');
     $('#btn-report').disabled = !URL_ || !/^\d{6,7}$/.test(code) || !price || warn.length > 0;
   }
