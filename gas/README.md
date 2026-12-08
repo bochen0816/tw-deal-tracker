@@ -34,7 +34,7 @@
 - 一次性設定（waitbuy.tw@gmail.com 本人操作，憑證不要貼到任何對話）：
   1. 開 https://script.google.com/home/usersettings ，把「Google Apps Script API」切到開啟
   2. 在 GitHub 專案頁 → 綠色「Code」→「Codespaces」→「Create codespace on main」（瀏覽器裡的終端機，不用安裝任何東西）
-  3. 在終端機執行 `npx -y @google/clasp@2.4.2 login --no-localhost`，打開它給的網址，用 waitbuy 帳號登入並允許，把網頁顯示的授權碼貼回終端機
+  3. 在終端機執行 `npx -y @google/clasp@3.4.1 login --no-localhost`，打開它給的網址，用 waitbuy 帳號登入並允許；最後會跳到一個打不開的 localhost 網址，把網址列整串複製貼回終端機
   4. 執行 `gh secret set CLASPRC_JSON < ~/.clasprc.json`，把憑證存進 GitHub 的加密設定
   5. 執行 `rm ~/.clasprc.json`，然後關掉並刪除這個 Codespace
   6. 到 GitHub「Actions」→「gas-deploy」→「Run workflow」跑一次，確認成功

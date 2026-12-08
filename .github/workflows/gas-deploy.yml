@@ -22,7 +22,7 @@ concurrency:
 env:
   SCRIPT_ID: 1OQX4-4p1VBZobt3O0sJE25PjqyOTjJr7ovE6Kh_6G5r7pKdnXtpKKNaF
   DEPLOYMENT_ID: AKfycbzScD8Hglz9Rm4ZngispcUReGPBaeAatBxgP5USIts4j9sivJBUpUyZg8AuByvihZFpXQ
-  CLASP: "@google/clasp@2.4.2"
+  CLASP: "@google/clasp@3.4.1"
 
 jobs:
   deploy:
@@ -49,5 +49,5 @@ jobs:
           printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
           printf 'README.md\n.clasp.json\n' > .claspignore
           npx -y "$CLASP" push -f
-          npx -y "$CLASP" deploy -i "$DEPLOYMENT_ID" -d "GitHub ${GITHUB_SHA::7}"
+          npx -y "$CLASP" update-deployment "$DEPLOYMENT_ID" -d "GitHub ${GITHUB_SHA::7}"
           rm -f ~/.clasprc.json
