@@ -295,9 +295,22 @@ def _static_card(d: dict, now: datetime) -> str:
     badge = f'<span class="badge">-{round(pct)}%</span>' if pct else ""
     price_cls = "price sale" if was else "price"
     was_html = f"<s>{money(was)}</s>" if was else ""
+    if d.get("alt"):   # 賣場、線上同時特價：一張卡標兩個價格
+        rows = sorted([(d["ch"], d["p"], was), (d["alt"]["ch"], d["alt"]["p"], d["alt"].get("b"))], key=lambda x: x[1])
+        lab = {"s": "賣場", "o": "線上"}
+        if rows[0][2]:
+            badge = f'<span class="badge">-{round((rows[0][2] - rows[0][1]) / rows[0][2] * 100)}%</span>'
+        diff = rows[1][1] - rows[0][1]
+        note = (f"{lab[rows[0][0]]}比{lab[rows[1][0]]}便宜 {money(diff)}" if diff > 0 else "賣場、線上同價")
+        price_html = ('<div class="dual">' + "".join(
+            f'<div class="drow{" best" if i == 0 else ""}"><span class="chtag">{lab[c]}</span><b>{money(p)}</b>'
+            + (f"<s>{money(b)}</s>" if b else "") + "</div>" for i, (c, p, b) in enumerate(rows))
+            + f'<div class="dnote">{note}</div></div>')
+    else:
+        price_html = f'<div class="{price_cls}">{money(d["p"])}{was_html}</div>'
     meta_cls = "meta urgent" if urgent else "meta"
     meta_html = f'<div class="{meta_cls}">{esc(meta)}</div>' if meta else ""
     return (f'<a class="card" href="{esc(d["c"])}.html"><div class="ph">{img}{badge}{flag}</div>'
             f'<div class="name">{esc(d["n"])}</div>'
             + (f'<div class="en" lang="en">{esc(d["en"])}</div>' if d.get("en") else "") +
-            f'<div class="{price_cls}">{money(d["p"])}{was_html}</div>{meta_html}</a>')
+            f'{price_html}{meta_html}</a>')

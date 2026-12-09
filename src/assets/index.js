@@ -65,6 +65,12 @@ function matchQ(d) {
   const n = norm(d.n + ' ' + (d.en || '') + ' ' + d.c);
   return norm(st.q).split(/\s+/).filter(Boolean).every(t => n.includes(t));
 }
+// 兩邊都特價時，折扣標籤照較便宜的那邊算
+function badgePct(d, pct, was) {
+  if (!d.alt) return pct ? Math.round(pct) : 0;
+  const best = d.alt.p < d.p ? {p: d.alt.p, b: d.alt.b} : {p: d.p, b: was};
+  return best.b ? Math.round((best.b - best.p) / best.b * 100) : 0;
+}
 function card(d) {
   if (d.ch === 'u') return userCard(d);
   const href = d.ch === 's' && !d.pg ? `https://www.costco.com.tw/search?text=${encodeURIComponent(d.c)}` : `p/${encodeURIComponent(d.c)}.html`;
@@ -80,10 +86,19 @@ function card(d) {
   else if (d.d) meta = `${md(d.dc)} 降價，便宜 ${fmt(d.pp - d.p)}`;
   else if (d.low) meta = '本站紀錄最低價';
   return `<a class="card" href="${href}"${ext}>
-<div class="ph">${img}${pct ? `<span class="badge">-${Math.round(pct)}%</span>` : ''}${d.wk ? '<span class="flag">平日限定</span>' : ''}${d.so && d.im ? '<span class="sotag">賣場限定・官網沒賣</span>' : ''}</div>
+<div class="ph">${img}${badgePct(d, pct, was) ? `<span class="badge">-${badgePct(d, pct, was)}%</span>` : ''}${d.wk ? '<span class="flag">平日限定</span>' : ''}${d.so && d.im ? '<span class="sotag">賣場限定・官網沒賣</span>' : ''}</div>
 <div class="name">${esc(d.n)}</div>${d.en ? `<div class="en" lang="en">${esc(d.en)}</div>` : ''}
-<div class="price${was ? ' sale' : ''}">${fmt(d.p)}${was ? `<s>${fmt(was)}</s>` : ''}</div>
+${priceBlock(d, was)}
 ${meta ? `<div class="meta${urgent ? ' urgent' : ''}">${meta}</div>` : ''}</a>`;
+}
+// 賣場（會員護照）、線上同時特價：卡片上兩個價格都標，較便宜的放上面
+function priceBlock(d, was) {
+  if (!d.alt) return `<div class="price${was ? ' sale' : ''}">${fmt(d.p)}${was ? `<s>${fmt(was)}</s>` : ''}</div>`;
+  const lab = {s: '賣場', o: '線上'};
+  const rows = [{ch: d.ch, p: d.p, b: was}, {ch: d.alt.ch, p: d.alt.p, b: d.alt.b}].sort((x, y) => x.p - y.p);
+  const diff = rows[1].p - rows[0].p;
+  return '<div class="dual">' + rows.map((r, i) => `<div class="drow${i ? '' : ' best'}"><span class="chtag">${lab[r.ch]}</span><b>${fmt(r.p)}</b>${r.b ? `<s>${fmt(r.b)}</s>` : ''}</div>`).join('')
+    + `<div class="dnote">${diff > 0 ? `${lab[rows[0].ch]}比${lab[rows[1].ch]}便宜 ${fmt(diff)}` : '賣場、線上同價'}</div></div>`;
 }
 function userCard(d) {
   const img = d.im ? `<img src="${esc(imgSrc(d.im))}" alt="" loading="lazy" decoding="async">` : '<span class="none">沒有照片</span>';

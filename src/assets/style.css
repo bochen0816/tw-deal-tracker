@@ -292,3 +292,11 @@ footer .flinks a{color:var(--link);margin-right:16px;white-space:nowrap;display:
 /* 停止追蹤：先更新畫面、背景儲存的狀態 */
 .syncing{color:var(--muted);transition:opacity .6s}.syncing.done{color:#2e7d32}
 .err-title{color:#d70015}
+/* 賣場、線上同時特價：一張卡標兩個價格 */
+.dual{margin-top:4px}
+.drow{display:flex;align-items:baseline;gap:6px;font-size:14px;white-space:nowrap;line-height:1.6}
+.drow b{font-weight:600}
+.drow.best b{color:var(--sale);font-size:15px}
+.drow s{color:var(--muted);font-size:12px;margin-left:auto}
+.chtag{font-size:11px;color:var(--muted);background:#f0f0f2;border-radius:4px;padding:0 5px;line-height:18px}
+.dnote{font-size:12px;color:var(--muted);margin-top:2px}

@@ -49,9 +49,19 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
     store = compute_store_deals(store_items or [], state, today)
     store_by_code = {d["c"]: d for d in store}
     by_code = {d["c"]: d for d in deals}
+    link_channels(store, deals)
     by_cat: dict[str, list[dict]] = defaultdict(list)
+    seen: dict[str, dict] = {}
     for d in store + deals:
         if (d["a"] or d["d"]) and d.get("pg", True):
+            # 同一件賣場、線上都在特價：同分類清單只放一張（價格較低的那張，卡片上兩個價格都標）
+            old = seen.get(d["c"])
+            if old is not None:
+                if d["p"] < old["p"]:
+                    by_cat[old["k"]][by_cat[old["k"]].index(old)] = d
+                    seen[d["c"]] = d
+                continue
+            seen[d["c"]] = d
             by_cat[d["k"]].append(d)
     listed = []
     for code, r in state.items():
@@ -137,6 +147,16 @@ def build(state: dict, history: dict, meta: dict, out: str, now: datetime | None
         f.write(CSS)
     open(os.path.join(out, ".nojekyll"), "w").close()
     return {"deals": len(deals), "store": len(store), "products": len(state), "listed": len(listed)}
+
+
+def link_channels(store: list[dict], deals: list[dict]) -> None:
+    """同一件商品賣場（會員護照進行中）與線上同時特價時，在兩邊的資料都記下另一邊的價格（alt）。"""
+    online = {d["c"]: d for d in deals if d.get("a")}
+    for s in store:
+        o = online.get(s["c"])
+        if s.get("st") == "now" and o:
+            s["alt"] = {"ch": "o", "p": o["p"], "b": o.get("b")}
+            o["alt"] = {"ch": "s", "p": s["p"], "b": s.get("b")}
 
 
 def main() -> int:
