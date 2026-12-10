@@ -184,7 +184,12 @@ function goChannel(ch) {
   st.cat = ''; st.page = 1; render();
 }
 let timer;
-$('#q').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; render(); }, 150); });
+let gaTimer;
+$('#q').addEventListener('input', e => {
+  clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; render(); }, 150);
+  // GA 事件：搜尋（停止打字 1.5 秒後才記一次，避免每個字都記）
+  clearTimeout(gaTimer); gaTimer = setTimeout(() => { const q = e.target.value.trim(); if (q.length >= 2) window.gtag && gtag('event', 'search', {search_term: q}); }, 1500);
+});
 $('#sort').addEventListener('change', e => { st.sort = e.target.value; st.page = 1; render(); });
 $('.seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) goChannel(b.dataset.ch); });
 $('#scopes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.scope = b.dataset.scope; st.cat = ''; st.page = 1; if (st.scope === 'soon' || st.scope === 'storenext') st.sort = 'end'; render(); });

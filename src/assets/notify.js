@@ -43,6 +43,8 @@ document.addEventListener('submit', async e => {
     btn.disabled = false; btn.textContent = label; return;
   }
   btn.disabled = false; btn.textContent = label;
+  // GA 事件：追蹤商品（status：active＝已確認的信箱直接生效、pending＝等確認信）
+  if (r && r.ok) window.gtag && gtag('event', r.added === false ? 'subscribe_duplicate' : 'subscribe', {item_id: f.dataset.code, sub_status: r.status});
   if (r && !r.ok) {
     show(r.error === 'too_many' ? '這個信箱追蹤的商品已達上限（50 件），請先停止追蹤一些再加。'
       : r.error === 'bad_email' ? 'Email 格式好像不對，再確認一下。' : '沒有加入成功，請稍後再試。', true);

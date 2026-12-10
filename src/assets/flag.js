@@ -23,6 +23,7 @@ if (box && url && form) {
       done.push(box.dataset.code + '|' + cur.dataset.k);
       try { localStorage.setItem('waitbuy-flags', JSON.stringify(done.slice(-200))); } catch (_) {}
       cur.textContent = '已回報，謝謝'; cur.disabled = true;
+      window.gtag && gtag('event', 'flag_report', {item_id: box.dataset.code, reason: r.dataset.r});   // GA 事件：回報錯誤
       form.hidden = true; box.appendChild(form); row.remove(); row = null;
     } catch (_) { msg.textContent = '送出失敗，請稍後再試。'; }
     form.querySelectorAll('button').forEach(x => x.disabled = false);

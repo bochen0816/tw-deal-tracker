@@ -30,7 +30,7 @@ let EMAIL = '';
 function saveInBackground(promise, items, names) {
   const s = el('p', 'fine syncing', '正在儲存…'); box.appendChild(s);
   promise.then(r => {
-    if (r.ok) { s.textContent = '已儲存 ✓'; s.classList.add('done'); return; }
+    if (r.ok) { s.textContent = '已儲存 ✓'; s.classList.add('done'); window.gtag && gtag('event', 'unsubscribe_item', {count: names.length}); return; }
     show('沒有停止追蹤成功', [(ERR[r.error] || '發生錯誤，請稍後再試。') + ' 「' + names.join('」「') + '」還在追蹤中，可以再試一次。'], items);
     box.querySelector('h1').classList.add('err-title');
   });
@@ -136,6 +136,7 @@ function confirmAll() {
   const b = el('button', 'primary', '確定取消訂閱'); b.type = 'button';
   b.onclick = async () => { b.disabled = true; const r = await call('unsuball');
     if (r.ok && EMAIL) markConfirmed(EMAIL, false);
+    if (r.ok) window.gtag && gtag('event', 'unsubscribe_all');   // GA 事件：取消訂閱
     r.ok ? show('已取消訂閱', ['你的 email 與追蹤清單已全部刪除，不會再收到任何信。']) : fail(r); };
   const back = el('a', 'more-link', '先不要，回到追蹤清單 ›'); back.href = listUrl();
   box.appendChild(b); box.appendChild(el('p')).appendChild(back);

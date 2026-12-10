@@ -12,6 +12,7 @@ document.addEventListener('submit', async e => {
   try {
     await fetch(f.dataset.url, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'},
       body: JSON.stringify({a: 'manage', email})});
+    window.gtag && gtag('event', 'request_manage_link');   // GA 事件：寄送追蹤清單
     mailNotice(msg, email, '請到信箱收「你的特價追蹤清單」', '如果這個信箱有追蹤商品，幾分鐘內會寄到',
       '信裡有查看與取消追蹤的連結。');
     f.reset();

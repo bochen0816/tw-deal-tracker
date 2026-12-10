@@ -16,6 +16,7 @@ f.addEventListener('submit', async e => {
     const res = await fetch(f.dataset.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
     const j = await res.json().catch(() => ({ok: true}));
     if (!j.ok) { say(ERR[j.error] || '送出失敗，請稍後再試。', true); btn.disabled = false; return; }
+    window.gtag && gtag('event', 'feedback_submit', {feedback_type: body.type});   // GA 事件：意見回饋
     f.reset(); say(body.email ? '收到了，謝謝！需要回覆時會寄到你留的信箱。' : '收到了，謝謝你的意見！');
   } catch (_) { say('送出失敗，請稍後再試。', true); }
   btn.disabled = false;

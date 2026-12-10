@@ -251,6 +251,7 @@ SCAN_JS = r"""
     $('#btn-report').disabled = true;
     try {
       await fetch(URL_, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+      window.gtag && gtag('event', 'report_price', {item_id: body.code, store: body.store});   // GA 事件：實價登錄
       msg('已登錄，謝謝！網站白天每 3 小時更新，下次更新後就會出現在首頁和商品頁；特價結束後會留在商品頁的網友實價登錄。');
     } catch (e) { msg('送出失敗，請稍後再試。', true); $('#btn-report').disabled = false; }
   });
