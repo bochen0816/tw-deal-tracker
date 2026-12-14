@@ -124,8 +124,28 @@ function deleteRows_(sh, rowNumbers) {
 /** 網站表單送出：{email, code, name}（Content-Type: text/plain，避免 CORS 預檢）。 */
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  if (!lock.tryLock(20000)) return json_({ok: false, error: 'busy'});
   try {
+    return handlePost_(e);
+  } catch (err) {
+    console.error('doPost 失敗：' + (err && err.stack || err));
+    return json_({ok: false, error: 'server'});   // 回傳 JSON，網頁才看得到原因（不然只會顯示連不上）
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 寄確認信或管理連結前先檢查全站每天的上限（防止有人用大量信箱把寄信額度用完）。 */
+function mailBudget_() {
+  var props = PropertiesService.getScriptProperties(), key = 'confirm:' + today_();
+  var n = Number(props.getProperty(key) || 0);
+  if (n >= CONFIRM_PER_DAY || MailApp.getRemainingDailyQuota() <= 5) return false;   // 最後 5 封留給警示信
+  props.setProperty(key, String(n + 1));
+  return true;
+}
+
+function handlePost_(e) {
+  {
     var body = {};
     try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ok: false, error: 'bad_request'}); }
     if (body.a === 'report') return addReport_(body);
@@ -140,9 +160,14 @@ function doPost(e) {
     var es = emailsSheet_(), ss = subsSheet_(), now = new Date();
     var rec = findEmail_(es, email);
     if (!rec) {
+      // 第一次出現的信箱會寄確認信：先過 reCAPTCHA（有設定時）與每日上限
+      if (!verifyRecaptcha_(body.token, 'subscribe').ok) return json_({ok: false, error: 'captcha'});
+      if (!mailBudget_()) return json_({ok: false, error: 'mail_limit'});
       var tok = Utilities.getUuid();
-      es.appendRow([email, tok, false, now.toISOString(), '']);
-      rec = {row: es.getLastRow(), token: tok, confirmed: false, lastSent: ''};   // 剛新增的就在最後一列，不用重讀
+      es.appendRow([safeCell(email), tok, false, now.toISOString(), '']);
+      sendConfirm_(email, tok, name);
+      es.getRange(es.getLastRow(), 5).setValue(now.toISOString());
+      rec = {row: es.getLastRow(), token: tok, confirmed: false, lastSent: now.toISOString(), fresh: true};   // 剛新增的就在最後一列
     }
     var subs = subsOf_(ss, email), mine = subs.length, found = 0;
     subs.forEach(function (x) { if (String(x.r[1]) === code) found = x.row; });
@@ -150,18 +175,16 @@ function doPost(e) {
     var status = rec.confirmed ? 'active' : 'pending';
     if (!found) {
       var key = currentKey(dealsCached_(), code);  // 現在的特價不寄，只通知之後的
-      ss.appendRow([email, code, name, status, now.toISOString(), key]);
+      ss.appendRow([safeCell(email), code, safeCell(name), status, now.toISOString(), key]);
     }
-    var mailed = false;
+    var mailed = !!rec.fresh;
     // 已確認過的信箱不再寄確認信，新商品直接生效；同一件重複送出只保留一筆
-    if (!rec.confirmed && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime())) {
+    if (!rec.confirmed && !rec.fresh && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime()) && mailBudget_()) {
       sendConfirm_(email, rec.token, name);
       es.getRange(rec.row, 5).setValue(now.toISOString());
       mailed = true;
     }
     return json_({ok: true, status: found ? (rec.confirmed ? 'active' : 'pending') : status, added: !found, mailed: mailed});
-  } finally {
-    lock.releaseLock();
   }
 }
 

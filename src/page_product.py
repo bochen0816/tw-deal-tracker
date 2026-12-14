@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from charts import svg_chart, svg_periods
 from community import FLAG_JS, community_box
 from layout import page
-from site_config import CAT_LABELS_ALL, IMG_BASE, img_src, en_name, SITE_BASE, SITE_NAME, SUBSCRIBE_URL, TW, _md, category_key, esc, fmt_end, money, parse_utc, safe_json
+from site_config import CAT_LABELS_ALL, IMG_BASE, img_src, en_name, SITE_BASE, SITE_NAME, SUBSCRIBE_URL, TW, _md, category_key, esc, fmt_end, money, parse_utc, safe_json, RECAPTCHA_SITE_KEY
 from site_config import asset
 
 
@@ -121,10 +121,11 @@ NOTIFY_JS = asset("mail_notice.js") + asset("notify.js")
 
 
 def notify_form(code: str, name: str, with_script: bool = True, root: str = "../") -> str:
-    form = (f'<form class="notify-form" data-url="{esc(SUBSCRIBE_URL)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
+    form = (f'<form class="notify-form" data-url="{esc(SUBSCRIBE_URL)}" data-key="{esc(RECAPTCHA_SITE_KEY)}" data-code="{esc(code)}" data-name="{esc(name)}" novalidate>'
             f'<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="你的 email" aria-label="Email" required>'
             f'<button type="submit">通知我</button></form>'
-            f'<p class="consent">送出即表示你同意依<a href="{{ROOT}}privacy.html">隱私權與通知說明</a>處理你的 email。<a href="{{ROOT}}notify.html">通知怎麼用</a></p>'
+            f'<p class="consent">送出即表示你同意依<a href="{{ROOT}}privacy.html">隱私權與通知說明</a>處理你的 email。<a href="{{ROOT}}notify.html">通知怎麼用</a>'
+            + ('（第一次訂閱會用 Google reCAPTCHA 防止機器人）' if RECAPTCHA_SITE_KEY else '') + '</p>'
             f'<p class="msg" role="status" aria-live="polite"></p>')
     form = form.replace("{ROOT}", root)
     return (f'<section class="notify"><h3>下次特價或再降價時通知我</h3>'

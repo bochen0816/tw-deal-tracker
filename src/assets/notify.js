@@ -4,7 +4,21 @@ document.addEventListener('focusin', e => {
   if (!f || !f.dataset.url || f.dataset.warm) return;
   f.dataset.warm = '1';
   fetch(f.dataset.url + '?a=ping').catch(() => {});
+  // reCAPTCHA 只在有人開始輸入 email 時才載入，不拖慢每一頁
+  if (f.dataset.key && !window.grecaptcha && !document.getElementById('recaptcha-js')) {
+    const s = document.createElement('script'); s.id = 'recaptcha-js'; s.async = true;
+    s.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(f.dataset.key);
+    document.head.appendChild(s);
+  }
 });
+function recaptchaToken(key) {
+  return new Promise(done => {
+    const t = setTimeout(() => done(''), 3000);
+    const go = () => { try { grecaptcha.ready(() => grecaptcha.execute(key, {action: 'subscribe'}).then(x => { clearTimeout(t); done(x); }, () => done(''))); } catch (e) { done(''); } };
+    if (window.grecaptcha) return go();
+    let n = 0; const iv = setInterval(() => { if (window.grecaptcha) { clearInterval(iv); go(); } else if (++n > 25) clearInterval(iv); }, 100);
+  });
+}
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form.notify-form');
   if (!f) return;
@@ -33,10 +47,12 @@ document.addEventListener('submit', async e => {
   };
   if (quick) { okMsg(true); btn.disabled = false; btn.textContent = label; f.reset(); }
   else show('送出中…約 2–3 秒');
-  let r = null;
+  let r = null, token = '';
+  // 已確認過的信箱不需要 reCAPTCHA（後台只對第一次出現的信箱檢查）；最多等 3 秒，拿不到也照送
+  if (!quick && f.dataset.key) token = await recaptchaToken(f.dataset.key);
   try {
     const res = await fetch(f.dataset.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'},
-      body: JSON.stringify({email, code: f.dataset.code, name: f.dataset.name})});
+      body: JSON.stringify({email, code: f.dataset.code, name: f.dataset.name, token})});
     try { r = await res.json(); } catch (err) { r = null; }
   } catch (err) {
     show(quick ? '剛才沒有加入成功（連不上通知後台），請再送出一次。' : '送出失敗，請檢查網路後再試一次。', true);
@@ -46,8 +62,11 @@ document.addEventListener('submit', async e => {
   // GA 事件：追蹤商品（status：active＝已確認的信箱直接生效、pending＝等確認信）
   if (r && r.ok) window.gtag && gtag('event', r.added === false ? 'subscribe_duplicate' : 'subscribe', {item_id: f.dataset.code, sub_status: r.status});
   if (r && !r.ok) {
-    show(r.error === 'too_many' ? '這個信箱追蹤的商品已達上限（50 件），請先停止追蹤一些再加。'
-      : r.error === 'bad_email' ? 'Email 格式好像不對，再確認一下。' : '沒有加入成功，請稍後再試。', true);
+    show({too_many: '這個信箱追蹤的商品已達上限（50 件），請先停止追蹤一些再加。',
+          bad_email: 'Email 格式好像不對，再確認一下。',
+          captcha: '系統判斷可能是機器人，請重新整理頁面再試一次。',
+          mail_limit: '今天寄出的確認信已達上限，請明天再試。已確認過的信箱不受影響。',
+          busy: '系統忙碌中，請稍後再試一次。'}[r.error] || '沒有加入成功，請稍後再試。', true);
     return;
   }
   if (r && r.status === 'active') {

@@ -26,7 +26,7 @@ function addReport_(b) {
       return json_({ok: true, merged: true});
     }
   }
-  sh.appendRow([key, rec.code, rec.name, rec.original, rec.discount, rec.price, rec.end, rec.store, 1, now, now, rec.src]);
+  sh.appendRow([key, rec.code, safeCell(rec.name), rec.original, rec.discount, rec.price, rec.end, rec.store, 1, now, now, rec.src]);
   return json_({ok: true});
 }
 

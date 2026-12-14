@@ -33,7 +33,7 @@ function findEmail_(sh, email) {
  */
 function requestManage_(email) {
   var es = emailsSheet_(), rec = findEmail_(es, email), now = new Date();
-  if (rec && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime())) {
+  if (rec && canResendConfirm(rec.lastSent ? String(rec.lastSent) : '', now.getTime()) && mailBudget_()) {
     var rows = subsOf_(subsSheet_(), email).map(function (x) { return x.r; });
     if (rec.confirmed) sendManage_(email, rec.token, rows);
     else sendConfirm_(email, rec.token, rows.length ? String(rows[0][2] || rows[0][1]) : '');

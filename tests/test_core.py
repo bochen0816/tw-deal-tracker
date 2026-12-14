@@ -178,6 +178,7 @@ def test_index_ids_unique(tmp_path):
     assert [k for k, v in ids.items() if v > 1] == []
     # 程式裡用到的 id 都要存在
     js_ids = set(re.findall(r"getElementById\('([^']+)'\)", index)) | set(re.findall(r"\$\('#([\w-]+)'\)", index))
+    js_ids -= {'recaptcha-js'}   # 程式動態建立的元素
     assert js_ids <= set(ids), js_ids - set(ids)
     assert "10,083 件" in index
 

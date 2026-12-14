@@ -37,9 +37,12 @@ function sendNotifications_() {
     items.forEach(function (it) { sentRows[email + '|' + it.code] = true; });
     count++;
   });
+  // 寄信途中可能有人停止追蹤（刪列）而讓列號移動：寫回前重新讀一次，用「信箱＋商品」找現在的列
+  var now = ss.getDataRange().getValues(), rowOf = {};
+  for (var k = 1; k < now.length; k++) rowOf[now[k][0] + '|' + String(now[k][1])] = k + 1;
   picked.updates.forEach(function (u) {
-    var r = rows[u.row - 1];
-    if (sentRows[r[0] + '|' + String(r[1])]) ss.getRange(u.row, 6).setValue(u.key);
+    var r = rows[u.row - 1], id = r[0] + '|' + String(r[1]);
+    if (sentRows[id] && rowOf[id]) ss.getRange(rowOf[id], 6).setValue(u.key);
   });
   return count;
 }

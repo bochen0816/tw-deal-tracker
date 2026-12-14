@@ -6,6 +6,12 @@
 var EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[A-Za-z]{2,}$/;
 var MAX_SUBS_PER_EMAIL = 50;
 var CONFIRM_RESEND_MS = 10 * 60 * 1000;
+var CONFIRM_PER_DAY = 30;   // 全站每天最多寄幾封確認／管理連結信（免費 Gmail 每天約 100 封，要留給降價通知）
+
+/** 寫進試算表的使用者文字：開頭是 = + - @ 時加單引號，避免被當成公式執行（公式可能把其他格的資料傳到外部）。 */
+function safeCell(t) {
+  return typeof t === 'string' && /^[=+\-@]/.test(t) ? "'" + t : t;
+}
 
 function normalizeEmail(s) {
   if (typeof s !== 'string') return null;
@@ -389,7 +395,7 @@ function shouldAutoHide(flagCount, reportCount) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = {normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
+  module.exports = {safeCell: safeCell, normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
     pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, validateFeedback: validateFeedback, recaptchaPassed: recaptchaPassed, mailShell: mailShell, renderConfirmEmail: renderConfirmEmail, renderManageEmail: renderManageEmail, addDays_: addDays_,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
