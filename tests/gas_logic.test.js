@@ -178,3 +178,33 @@ test('確認信與追蹤清單信：網站風格版型、連結指向 my.html、
   assert.ok(m.html.includes('炒鍋') && m.html.includes('查看或取消追蹤') && m.html.includes('my.html?a=manage'));
   assert.ok(L.renderManageEmail([], opts).html.includes('目前沒有追蹤任何商品'));
 });
+
+test('只有特價變好才寄：新通路、再降價、過期後新一期、延長；一邊結束、變貴不寄', () => {
+  const k = list => L.dealKey(list);
+  const s = (p, end = '2026-12-20') => ({ch: 's', p, end}), o = (p, end = '2026-12-20') => ({ch: 'o', p, end});
+  const T = '2026-12-18';
+  assert.strictEqual(L.isBetterDeal([s(3139)], '', T), true);                       // 原本沒特價
+  assert.strictEqual(L.isBetterDeal([s(3139), o(3239)], k([s(3139)]), T), true);    // 線上也特價了
+  assert.strictEqual(L.isBetterDeal([s(2999)], k([s(3139)]), T), true);             // 再降價
+  assert.strictEqual(L.isBetterDeal([s(3139)], k([s(3139), o(3239)]), T), false);   // 線上那邊結束
+  assert.strictEqual(L.isBetterDeal([o(3399)], k([o(3239)]), T), false);            // 變貴
+  assert.strictEqual(L.isBetterDeal([s(3139, '2027-01-10')], k([s(3139)]), T), true);   // 延長也通知
+  assert.strictEqual(L.isBetterDeal([s(3139, '2027-01-20')], k([s(3139, '2026-12-10')]), T), true);  // 過期後新一期
+  // pickNotifications：不寄的也要回傳更新（send:false），寄的才放進 byEmail
+  const r = L.pickNotifications([{row: 2, email: 'a@x.com', code: '1', status: 'active', lastKey: k([s(3139), o(3239)])}],
+                                {'1': [s(3139)]}, T);
+  assert.deepStrictEqual([Object.keys(r.byEmail).length, r.updates[0].send], [0, false]);
+});
+
+test('通知信標示變化：再降價寫出便宜多少、延長寫出新舊截止日', () => {
+  const s = (p, end = '2026-12-20') => ({ch: 's', p, end, n: '飛利浦 咖啡機', b: 3999, im: ''});
+  const lower = L.dealChanges([s(2999)], L.dealKey([s(3139)]), '2026-12-18');
+  assert.deepStrictEqual([lower[0].kind, lower[0].text], ['lower', '賣場（會員護照）再降價：比上次通知便宜 $140（$3,139 → $2,999）']);
+  const ext = L.dealChanges([s(3139, '2027-01-10')], L.dealKey([s(3139)]), '2026-12-18');
+  assert.deepStrictEqual([ext[0].kind, ext[0].text], ['extend', '賣場（會員護照）特價延長：截止日從 12/20 延到 01/10，價格不變 $3,139']);
+  const mail = L.renderEmail([{code: '1', deals: [s(2999)], why: lower}], {siteBase: 'https://x', token: 't'});
+  assert.ok(mail.subject.startsWith('【再降價】飛利浦 咖啡機 再降到 $2,999'));
+  assert.ok(mail.html.includes('比上次通知便宜 $140') && mail.text.includes('【再降價】'));
+  const mail2 = L.renderEmail([{code: '1', deals: [s(3139, '2027-01-10')], why: ext}], {siteBase: 'https://x', token: 't'});
+  assert.ok(mail2.subject.startsWith('【特價延長】飛利浦 咖啡機 特價延長到 01/10'), mail2.subject);
+});

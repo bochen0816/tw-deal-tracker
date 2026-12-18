@@ -136,7 +136,7 @@ test('訂閱 → 確認信 → 確認 → 新特價寄一次 → 不重複寄 �
   env.ctx.daily();
   const notes = env.mails.filter(m => m.to === 'me@x.com' && !m.subject.startsWith('請確認'));
   assert.strictEqual(notes.length, 1);
-  assert.ok(notes[0].subject.includes('飛利浦 咖啡機降到 $3,139'));
+  assert.ok(notes[0].subject.startsWith('【新特價】飛利浦 咖啡機 特價 $3,139'), notes[0].subject);
   assert.ok(notes[0].htmlBody.includes('看價格紀錄和比價'));
   // 隔天同一個特價：不再寄
   env.ctx.daily();
@@ -349,4 +349,20 @@ test('後台出錯時回傳 JSON 錯誤（網頁才看得到原因）', () => {
   const env = makeEnv({deals: {}, status: OK_STATUS});
   env.ctx.subsSheet_ = () => { throw new Error('試算表壞了'); };
   assert.deepStrictEqual(post(env, 'z@x.com', '555'), {ok: false, error: 'server'});
+});
+
+test('每日寄信：線上那邊特價結束只更新紀錄不寄；之後再降價才寄', () => {
+  const env = makeEnv({deals: {}, status: OK_STATUS});
+  post(env, 'a@x.com', '162416');
+  env.sheets.emails.rows[1][2] = true; env.sheets.subs.rows[1][3] = 'active';
+  env.setDeals({'162416': [D(), D({ch: 'o', p: 3239})]});
+  env.ctx.sendNotifications_();
+  const n1 = env.mails.length;
+  env.setDeals({'162416': [D()]});                       // 線上結束、賣場還在
+  env.ctx.sendNotifications_();
+  assert.strictEqual(env.mails.length, n1);
+  assert.strictEqual(env.sheets.subs.rows[1][5], 's:3139:2026-12-20');
+  env.setDeals({'162416': [D({p: 2999})]});              // 再降價
+  env.ctx.sendNotifications_();
+  assert.strictEqual(env.mails.length, n1 + 1);
 });

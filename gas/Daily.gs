@@ -22,7 +22,7 @@ function sendNotifications_() {
   var dealsByCode = fetchJson_(c.dealsUrl);
   var ss = subsSheet_(), rows = ss.getDataRange().getValues(), subs = [];
   for (var i = 1; i < rows.length; i++) subs.push({row: i + 1, email: rows[i][0], code: String(rows[i][1]), status: rows[i][3], lastKey: rows[i][5]});
-  var picked = pickNotifications(subs, dealsByCode);
+  var picked = pickNotifications(subs, dealsByCode, today_());
   var es = emailsSheet_(), ev = es.getDataRange().getValues(), tokens = {};
   for (var j = 1; j < ev.length; j++) tokens[ev[j][0]] = ev[j][1];
 
@@ -42,7 +42,8 @@ function sendNotifications_() {
   for (var k = 1; k < now.length; k++) rowOf[now[k][0] + '|' + String(now[k][1])] = k + 1;
   picked.updates.forEach(function (u) {
     var r = rows[u.row - 1], id = r[0] + '|' + String(r[1]);
-    if (sentRows[id] && rowOf[id]) ss.getRange(rowOf[id], 6).setValue(u.key);
+    // 有寄信的：寄出後才記錄；不用寄的（特價結束一邊、變貴、延長）：直接更新紀錄
+    if ((u.send ? sentRows[id] : true) && rowOf[id]) ss.getRange(rowOf[id], 6).setValue(u.key);
   });
   return count;
 }

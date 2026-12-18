@@ -57,7 +57,41 @@ function canResendConfirm(lastSentIso, nowMs) {
  * 回傳 {byEmail: {email: [{code, deals}]}, updates: [{row, key}]}
  * 規則：只通知 active 的訂閱；同一個特價（key 相同）只通知一次。
  */
-function pickNotifications(subs, dealsByCode) {
+/**
+ * 這次的特價跟上次記錄（lastKey）比，有哪些「值得通知」的變化？回傳 [{kind, ch, text}]，空陣列＝不寄。
+ * - new：某個通路（賣場／線上）原本沒有特價，現在有了
+ * - lower：價格比上次通知的更低（再降價）
+ * - renew：同價格，但上次那檔已經過期（新的一期又特價）
+ * - extend：同價格，截止日延後（延長特價）
+ * 特價結束一邊、變貴：不寄，只更新紀錄（之後跌回較低價時才會再寄）。
+ */
+var CHANGE_ORDER = {lower: 0, 'new': 1, renew: 2, extend: 3};
+function dealChanges(deals, lastKey, today) {
+  var prev = {};
+  String(lastKey || '').split('|').forEach(function (part) {
+    var m = part.split(':');
+    if (m.length < 2 || isNaN(Number(m[1]))) return;
+    var p = prev[m[0]] || (prev[m[0]] = {p: Infinity, end: ''});
+    p.p = Math.min(p.p, Number(m[1]));
+    if ((m[2] || '') > p.end) p.end = m[2] || '';
+  });
+  var out = [];
+  deals.forEach(function (d) {
+    var p = prev[d.ch], where = d.ch === 's' ? '賣場（會員護照）' : '線上';
+    if (!p) out.push({kind: 'new', ch: d.ch, text: where + '新特價 ' + money(d.p)});
+    else if (d.p < p.p) out.push({kind: 'lower', ch: d.ch, text: where + '再降價：比上次通知便宜 ' + money(p.p - d.p) + '（' + money(p.p) + ' → ' + money(d.p) + '）'});
+    else if (d.p === p.p && p.end && today && p.end < today) out.push({kind: 'renew', ch: d.ch, text: where + '又特價了：新的一期，同樣 ' + money(d.p) + (d.end ? '，到 ' + md_(d.end) : '')});
+    else if (d.p === p.p && d.end && p.end && d.end > p.end) out.push({kind: 'extend', ch: d.ch, text: where + '特價延長：截止日從 ' + md_(p.end) + ' 延到 ' + md_(d.end) + '，價格不變 ' + money(d.p)});
+  });
+  return out.sort(function (a, b) { return CHANGE_ORDER[a.kind] - CHANGE_ORDER[b.kind]; });
+}
+
+/** 相容舊名稱：有值得通知的變化嗎？ */
+function isBetterDeal(deals, lastKey, today) { return dealChanges(deals, lastKey, today).length > 0; }
+
+var CHANGE_TAG = {lower: '再降價', 'new': '新特價', renew: '又特價了', extend: '特價延長'};
+
+function pickNotifications(subs, dealsByCode, today) {
   var byEmail = {}, updates = [];
   subs.forEach(function (s) {
     if (s.status !== 'active') return;
@@ -65,8 +99,9 @@ function pickNotifications(subs, dealsByCode) {
     if (!deals || !deals.length) return;
     var key = dealKey(deals);
     if (key === s.lastKey) return;
-    (byEmail[s.email] = byEmail[s.email] || []).push({code: s.code, deals: deals});
-    updates.push({row: s.row, key: key});
+    var why = dealChanges(deals, s.lastKey, today), send = why.length > 0;
+    if (send) (byEmail[s.email] = byEmail[s.email] || []).push({code: s.code, deals: deals, why: why});
+    updates.push({row: s.row, key: key, send: send});
   });
   return {byEmail: byEmail, updates: updates};
 }
@@ -250,8 +285,13 @@ function renderEmail(items, opts) {
   var app = opts.myUrl || (site + '/my.html');   // 連結指向自己網站，不放 script.google.com
   var first = bestDeal(items[0].deals);
   var short = first.n.length > 22 ? first.n.slice(0, 22) + '…' : first.n;
-  var subject = (opts.test ? '[測試] ' : '') + short + '降到 ' + money(first.p) +
-    (items.length > 1 ? ' 等 ' + items.length + ' 件特價' : (first.b ? '（省 ' + money(first.b - first.p) + '）' : ''));
+  // 主旨開頭標出這次是哪種變化（再降價／新特價／又特價了／特價延長）
+  var w0 = (items[0].why || [])[0];
+  var verb = !w0 ? '降到 ' + money(first.p)
+    : w0.kind === 'extend' ? '特價延長到 ' + md_(bestDeal(items[0].deals).end)
+    : w0.kind === 'lower' ? '再降到 ' + money(first.p) : '特價 ' + money(first.p);
+  var subject = (opts.test ? '[測試] ' : '') + (w0 ? '【' + CHANGE_TAG[w0.kind] + '】' : '') + short + (w0 ? ' ' : '') + verb +
+    (items.length > 1 ? ' 等 ' + items.length + ' 件特價' : (first.b && (!w0 || w0.kind !== 'extend') ? '（省 ' + money(first.b - first.p) + '）' : ''));
   var pre = mainLine(first) + (compareLine(items[0].deals) ? '，' + compareLine(items[0].deals) : '');
 
   var blocks = items.map(function (it) {
@@ -262,14 +302,20 @@ function renderEmail(items, opts) {
     }).join('');
     var cmp = compareLine(it.deals);
     var unsub = app + '?a=unsub&t=' + token + '&c=' + encodeURIComponent(it.code);
+    var why = (it.why || []);
+    var tag = why.length ? '<div style="margin-bottom:4px"><span style="display:inline-block;font-size:12px;font-weight:600;color:#ffffff;background:' +
+      (why[0].kind === 'extend' ? '#1d1d1f' : '#d70015') + ';border-radius:6px;padding:2px 8px">' + escapeHtml(CHANGE_TAG[why[0].kind]) + '</span></div>' : '';
+    var whyHtml = why.map(function (w) {
+      return '<div style="font-size:14px;color:#1d1d1f;font-weight:600;margin-top:4px">' + escapeHtml(w.text) + '</div>';
+    }).join('');
     return '<tr><td style="padding:18px 0;border-bottom:1px solid #e5e5ea">' +
       '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>' +
       '<td style="width:120px;vertical-align:top"><a href="' + escapeHtml(url) + '">' + img_(b.im, 108, 12) + '</a></td>' +
-      '<td style="vertical-align:top;padding-left:14px">' +
+      '<td style="vertical-align:top;padding-left:14px">' + tag +
       '<a href="' + escapeHtml(url) + '" style="color:#1d1d1f;font-size:16px;font-weight:600;text-decoration:none;line-height:1.35">' + escapeHtml(b.n) + '</a>' +
       '<div style="margin-top:6px"><span style="font-size:24px;font-weight:600;color:#d70015">' + money(b.p) + '</span>' +
       (b.b ? ' <span style="font-size:14px;color:#86868b;text-decoration:line-through">' + money(b.b) + '</span>' : '') + '</div>' +
-      lines + (cmp ? '<div style="font-size:13px;color:#1d1d1f;margin-top:2px">' + escapeHtml(cmp) + '</div>' : '') +
+      whyHtml + lines + (cmp ? '<div style="font-size:13px;color:#1d1d1f;margin-top:2px">' + escapeHtml(cmp) + '</div>' : '') +
       '<div style="margin-top:12px">' + mailButton(url, '看價格紀錄和比價', false) + '</div>' +
       '<div style="font-size:12px;margin-top:8px"><a href="' + escapeHtml(unsub) + '" style="color:#86868b">不再追蹤這件</a></div>' +
       '</td></tr></table></td></tr>';
@@ -296,7 +342,8 @@ function renderEmail(items, opts) {
 
   var text = '你追蹤的商品特價了\n\n' + items.map(function (it) {
     var b = bestDeal(it.deals);
-    return b.n + '\n' + money(b.p) + (b.b ? '（原價 ' + money(b.b) + '）' : '') + '\n' + it.deals.map(mainLine).join('\n') +
+    return ((it.why || []).length ? '【' + CHANGE_TAG[it.why[0].kind] + '】' : '') + b.n + '\n' + money(b.p) + (b.b ? '（原價 ' + money(b.b) + '）' : '') + '\n' +
+      (it.why || []).map(function (w) { return w.text + '\n'; }).join('') + it.deals.map(mainLine).join('\n') +
       (compareLine(it.deals) ? '\n' + compareLine(it.deals) : '') + '\n看價格紀錄和比價：' + site + '/p/' + it.code + '.html?ref=mail';
   }).join('\n\n') + '\n\n管理追蹤清單：' + manage + '\n取消訂閱（刪除 email）：' + app + '?a=unsuball&t=' + token;
   return {subject: subject, html: html, text: text};
@@ -397,6 +444,6 @@ function shouldAutoHide(flagCount, reportCount) {
 if (typeof module !== 'undefined') {
   module.exports = {safeCell: safeCell, normalizeEmail: normalizeEmail, validCode: validCode, escapeHtml: escapeHtml, dealKey: dealKey,
     canResendConfirm: canResendConfirm, currentKey: currentKey, mainLine: mainLine, compareLine: compareLine,
-    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, validateFeedback: validateFeedback, recaptchaPassed: recaptchaPassed, mailShell: mailShell, renderConfirmEmail: renderConfirmEmail, renderManageEmail: renderManageEmail, addDays_: addDays_,
+    pickRelated: pickRelated, isStalePending: isStalePending, bestDeal: bestDeal, pickNotifications: pickNotifications, isBetterDeal: isBetterDeal, dealChanges: dealChanges, renderEmail: renderEmail, dealLine: dealLine, topDeals: topDeals, pickTestItems: pickTestItems, validateReport: validateReport, reportKey: reportKey, validateFlag: validateFlag, shouldAutoHide: shouldAutoHide, validateFeedback: validateFeedback, recaptchaPassed: recaptchaPassed, mailShell: mailShell, renderConfirmEmail: renderConfirmEmail, renderManageEmail: renderManageEmail, addDays_: addDays_,
     MAX_SUBS_PER_EMAIL: MAX_SUBS_PER_EMAIL};
 }
